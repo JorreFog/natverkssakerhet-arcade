@@ -440,7 +440,7 @@ function logoText(str, s, top, bot, mid) {
 // Kursens logga: nätverk = synthwave-sol, krypto = grön terminal med hex-regn och ett hänglås i stället för solen.
 const LOGO_PAL = {
   natverk: { w1: ['#ffffff', '#1a7fd6', '#9ff0ff'], w2: ['#ffe7a0', '#d0206a', '#ffb347'], sky: ['#06030f', '#1d0b3a', '#5a1450'], floor: '#0a0418', horizon: '#ff3caa', grid: '45,226,230', shadow: ['#1a0630', '#4a0f5a'], sub: ['#ffd23f', '#ffe680'], subSh: '#2a0618' },
-  krypto: { w1: ['#eafff4', '#14a05a', '#9dffc8'], w2: ['#fff3b0', '#c78a00', '#ffd23f'], sky: ['#010806', '#04241a', '#0b4a3a'], floor: '#010c08', horizon: '#3dff8b', grid: '61,255,139', shadow: ['#021a10', '#0a4a2a'], sub: ['#3dff8b', '#b8ffd6'], subSh: '#021a10' }
+  krypto: { w1: ['#e4f1ed', '#3f7f76', '#a9cfc6'], w2: ['#eadbb0', '#8a7340', '#c9a45a'], sky: ['#050f10', '#0a2624', '#0f3d3a'], floor: '#061212', horizon: '#3f7f76', grid: '120,175,165', shadow: ['#030c0c', '#0f2e2b'], sub: ['#a9cfc6', '#c4ddd6'], subSh: '#030c0c' }
 };
 function drawLogo(t) {
   if (!LG.c) {
@@ -464,14 +464,17 @@ function drawLogo(t) {
     // hex rain falling behind a big pixel padlock
     for (const r0 of LG.rain) {
       const y0 = ((r0[1] + t * r0[2]) % 130) - 20;
-      for (let k = 0; k < 6; k++) { const yy = Math.round(y0 - k * 6); if (yy < 0 || yy > hz - 6) continue; SPR.pxText(x, '0123456789ABCDEF'[(r0[3] + k * 7 + Math.floor(t * 3 + k)) & 15], r0[0], yy, k ? `rgba(61,255,139,${0.5 - k * 0.08})` : '#d8ffe8', 1); }
+      for (let k = 0; k < 6; k++) { const yy = Math.round(y0 - k * 6); if (yy < 0 || yy > hz - 6) continue; SPR.pxText(x, '0123456789ABCDEF'[(r0[3] + k * 7 + Math.floor(t * 3 + k)) & 15], r0[0], yy, `rgba(150,200,190,${0.22 - k * 0.035})`, 1); }
     }
     const L0 = ['00011111111000', '00111111111100', '01110000001110', '01100000000110', '01100000000110', '01100000000110'];
     const B0 = ['22222222222222', '23333333333332', '23333344333332', '23333444433332', '23333444433332', '23333344333332', '23333344333332', '23333344333332', '23333333333332', '22222222222222'];
-    const lx = sx - 28, ly = hz - 64 + Math.round(Math.sin(t * 1.2) * 1);
-    L0.forEach((row, r) => { for (let c = 0; c < 14; c++) if (row[c] === '1') { x.fillStyle = r < 2 ? '#e8fff2' : '#9fd8b8'; x.fillRect(lx + c * 4, ly + r * 4, 4, 4); } });
-    B0.forEach((row, r) => { for (let c = 0; c < 14; c++) { const v = row[c]; x.fillStyle = v === '2' ? '#c78a00' : v === '3' ? (r < 4 ? '#ffd23f' : '#ffb000') : '#05140c'; x.fillRect(lx + c * 4, ly + 24 + r * 4, 4, 4); } });
-    x.fillStyle = 'rgba(255,255,255,.6)'; x.fillRect(lx + 4, ly + 28, 4, 12);
+    // a big padlock in place of the sun, dimmed and striped like it so the words stay readable
+    const lx = sx - 28, ly = hz - 64;
+    x.globalAlpha = 0.35;
+    L0.forEach((row, r) => { for (let c = 0; c < 14; c++) if (row[c] === '1') { x.fillStyle = '#5f8f86'; x.fillRect(lx + c * 4, ly + r * 4, 4, 4); } });
+    B0.forEach((row, r) => { for (let c = 0; c < 14; c++) { const v = row[c]; x.fillStyle = v === '2' ? '#6b5830' : v === '3' ? '#8a7340' : '#061212'; x.fillRect(lx + c * 4, ly + 24 + r * 4, 4, 4); } });
+    x.globalAlpha = 1;
+    x.fillStyle = P.sky[2]; for (let y = ly + 26; y < hz; y++) if (((y + Math.floor(t * 6)) % 8 + 8) % 8 < Math.max(1, Math.round((y - ly - 20) / 9))) x.fillRect(lx - 2, y, 60, 1);
   } else {
   for (const s0 of LG.stars) if (Math.sin(t * 2 + s0[2]) > -0.5) { x.fillStyle = s0[2] > 5 ? '#fff' : '#8a7ac0'; x.fillRect(s0[0] | 0, s0[1] | 0, 1, 1); }
   // striped synthwave sun
@@ -506,16 +509,16 @@ function drawLogo(t) {
     const ey = 26 + bob;
     if (kr) {
       const S = ['0011100000', '0122210000', '1200021000', '1200021000', '0122210000', '0012100000', '0012100000', '0012111000', '0012100000', '0012111000'];
-      for (let r = 0; r < 10; r++) for (let c2 = 0; c2 < 10; c2++) { const v = S[r][c2]; if (v === '0') continue; x.fillStyle = v === '1' ? '#c78a00' : '#ffd23f'; x.fillRect(ex - 9 + c2 * 3, ey + r * 3, 3, 3); }
+      for (let r = 0; r < 10; r++) for (let c2 = 0; c2 < 10; c2++) { const v = S[r][c2]; if (v === '0') continue; x.fillStyle = v === '1' ? '#8a7340' : '#c9a45a'; x.fillRect(ex - 9 + c2 * 3, ey + r * 3, 3, 3); }
       continue;
     }
     const S = ['0111111110', '1222222221', '1222332221', '1223333221', '1222332221', '1222332221', '0122222210', '0012222100', '0001221000', '0000110000'];
     for (let r = 0; r < 10; r++) for (let c2 = 0; c2 < 10; c2++) { const v = S[r][c2]; if (v === '0') continue; x.fillStyle = v === '1' ? '#ffd23f' : v === '2' ? (r < 4 ? '#2de2e6' : '#1a7fd6') : '#0a0418'; x.fillRect(ex - 15 + c2 * 3, ey + r * 3, 3, 3); }
   }
   // subtitle
-  const sub = LG.sub, sw2 = SPR.pxW(sub, 2), sx2 = (W - sw2) >> 1;
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 2]]) SPR.pxText(x, sub, sx2 + dx, 86 + bob + dy, P.subSh, 2);
-  SPR.pxText(x, sub, sx2, 86 + bob, (Math.floor(t * 2) & 1) ? P.sub[0] : P.sub[1], 2);
+  const sub = LG.sub, sw2 = SPR.pxW(sub, 2), sx2 = (W - sw2) >> 1, sy2 = kr ? 92 : 86;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 2]]) SPR.pxText(x, sub, sx2 + dx, sy2 + bob + dy, P.subSh, 2);
+  SPR.pxText(x, sub, sx2, sy2 + bob, (Math.floor(t * 2) & 1) ? P.sub[0] : P.sub[1], 2);
 }
 const TINT = new Map();
 function tintC(sp, col) { const k = col + sp.w + 'x' + sp.h + (sp._id || (sp._id = Math.random())); if (TINT.has(k)) return TINT.get(k); const o = SPR.mk(sp.w, sp.h); o.x.drawImage(sp.c, 0, 0); o.x.globalCompositeOperation = 'source-in'; o.x.fillStyle = col; o.x.fillRect(0, 0, o.w, o.h); TINT.set(k, o.c); return o.c; }
@@ -574,6 +577,7 @@ function setCourse(c, save) {
   if (window.World && World.setCourse) World.setCourse(c);
   if (changed) { LG.course = null; MIR.last = ''; fillTicker(); }
   document.title = COURSES[c].share.split(' · ')[0];
+  $('#b-course').innerHTML = '<i>▶</i>BYT KURS: ' + esc(COURSES[c].short);
   hud();
 }
 function showCourse(then) {
@@ -619,7 +623,7 @@ function renderSettings() {
     <div class="note">Piltangenter flyttar markeringen och Enter väljer, överallt. 1–4 eller A–D svarar direkt · H pratar med Rickard · M ljud (effekter, maskiner, prat) · N musik.</div>
     <div class="row"><button class="btn yl" id="b-menu">KLAR</button></div>`;
 }
-function toTitle() { $('#b-course').innerHTML = '<i>▶</i>BYT KURS: ' + esc(COURSES[SET.course].short); $('#t-course').textContent = COURSES[SET.course].name.toUpperCase(); fillTicker(); titleSel(0); G.mode = 'title'; clearInterval(timerId); A.lvl = 0; A.screenOff = false; $('#screen').classList.remove('off'); World.crowdEvent('reset', {}); view('title'); hud(); }
+function toTitle() { fillTicker(); titleSel(0); G.mode = 'title'; clearInterval(timerId); A.lvl = 0; A.screenOff = false; $('#screen').classList.remove('off'); World.crowdEvent('reset', {}); view('title'); hud(); }
 
 // ---------- Rickard ----------
 const R_ASK = ['Tjena. Kört fast? Jag kan viska något... för ett mynt.', 'Den där var klurig, va? Ett mynt, så får du en ledtråd.', 'Information kostar, kompis. Ett mynt.', 'Jag har stått vid den här maskinen i tjugo år. Ett mynt, så delar jag med mig.', 'Jag ser att du svettas. Ett mynt löser det.'];
@@ -962,7 +966,7 @@ function boot() {
 }
 
 // test hook: file.html#t=play | wrongN | rightN | rick | pay | save | result | outs | scores | settings | visitor | cameo | course | diff
-//   (&diff=extreme &course=krypto; &post = får skicka till highscore-workern, bara för tester som mockar den)
+//   | machine (kameran på hela maskinen)  (&diff=extreme &course=krypto; &post = får skicka till highscore-workern, bara för tester som mockar den)
 const ERRS = [];
 window.addEventListener('error', e => ERRS.push(String(e.message || e)));
 function testHook() {
@@ -974,11 +978,13 @@ function testHook() {
   const m = /#t=([a-z]+)(\d*)/.exec(location.hash); if (!m) return;
   const was = SET.sound; SET.sound = false; const n = +m[2] || 0;
   const d = /diff=([a-z]+)/.exec(location.hash); if (d && DIFFS[d[1]]) SET.diff = d[1];
-  const co = /course=([a-z]+)/.exec(location.hash); if (co && COURSES[co[1]]) setCourse(co[1]);   // &course=krypto (sparas inte)
+  const co = /course=([a-z]+)/.exec(location.hash); if (co && playable(co[1])) setCourse(co[1]);   // &course=krypto (sparas bara om testet sparar SET, t.ex. #t=save, som med &diff)
   const run = () => {
-    if (m[1] === 'course') return showCourse('diff');
-    if (m[1] === 'diff') return showDiff();
-    if (!['title', 'scores', 'settings', 'tut'].includes(m[1])) startGame(/cameo|crowd/.test(m[1]) ? { volt: true, pelle: true } : null);
+    if (m[1] === 'course') showCourse('diff');
+    if (m[1] === 'diff') showDiff();
+    // the whole machine from the side (screenshots of both cabinets from the same angle)
+    if (m[1] === 'machine') { document.body.classList.add('cine'); World.cine({ from: [1.45, 1.85, 3.15], to: [1.45, 1.85, 3.15], look: [0, 1.25, 0], lookTo: [0, 1.25, 0], dur: 1 }); }
+    if (!['title', 'scores', 'settings', 'tut', 'course', 'diff', 'machine'].includes(m[1])) startGame(/cameo|crowd/.test(m[1]) ? { volt: true, pelle: true } : null);
     const wrong = (N) => { for (let i = 0; i < N; i++) { answer((G.order.indexOf(0) + 1) % 4); if (G.mode === 'play' && i < N - 1) next(); } };
     const right = (N) => { for (let i = 0; i < N; i++) { answer(G.order.indexOf(0)); if (i < N - 1) next(); } };
     if (m[1] === 'wrong') wrong(n);

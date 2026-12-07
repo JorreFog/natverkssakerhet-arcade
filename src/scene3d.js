@@ -230,6 +230,70 @@ function coinDoor(hue) {
   return { map: tex(c, { clamp: true }), emissive: tex(e, { clamp: true }) };
 }
 
+// ---------- krypto cabinet art (green terminal neon, hex/binary decals, locks and keys) ----------
+const HEX = '0123456789ABCDEF';
+function sideArtK(seed, H) {
+  const c = cv(64, 128), r = rng(seed), x = c.x, P = SPR();
+  x.fillStyle = '#0a2624'; x.fillRect(0, 0, 64, 128);
+  // columns of hex/binary, brighter near the top of each run
+  for (let col = 0; col < 16; col++) {
+    const run = 4 + (r() * 10 | 0), y0 = r() * 128 | 0;
+    for (let k = 0; k < 22; k++) {
+      const y = (y0 + k * 6) % 128, a = Math.max(0.08, 0.55 - ((k + run) % 12) * 0.05);
+      P.pxText(x, col % 3 === 0 ? (r() < 0.5 ? '0' : '1') : HEX[r() * 16 | 0], col * 4, y, `rgba(150,205,195,${a * 0.35})`);
+    }
+  }
+  // diagonal neon stripes (like the other cabinets, in green/gold)
+  for (let i = 0; i < 4; i++) { x.fillStyle = ['#2f6e66', '#245a54', '#8a7340', '#6b5830'][i]; for (let y = 0; y < 128; y++) x.fillRect(Math.floor(y * 0.45) - 30 + i * 5, y, 3, 1); }
+  // big key + padlock decal
+  const key = ['0111000000000', '1000100000000', '1000111111111', '1000100001010', '0111000001010'];
+  key.forEach((row, yy) => { for (let xx = 0; xx < 13; xx++) if (row[xx] === '1') { x.fillStyle = '#c9a45a'; x.fillRect(6 + xx * 4, 26 + yy * 4, 4, 4); } });
+  const lock = ['0011100', '0100010', '0100010', '1111111', '1110111', '1110111', '1111111'];
+  lock.forEach((row, yy) => { for (let xx = 0; xx < 7; xx++) if (row[xx] === '1') { x.fillStyle = yy < 3 ? '#a9cfc6' : '#6f9e95'; x.fillRect(18 + xx * 4, 56 + yy * 4, 4, 4); } });
+  P.pxText(x, '0xC0DE', 20, 92, '#c9a45a');
+  x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, 100, 64, 28);
+  const t = tex(c, { clamp: true }); t.repeat.set(1, 1 / H); t.offset.set(0.5, 0); return t;
+}
+function bezelCanvasK() {
+  const c = cv(160, 128), x = c.x, P = SPR();
+  x.fillStyle = '#081c1b'; x.fillRect(0, 0, 160, 128);
+  x.fillStyle = '#2f6e66'; x.fillRect(0, 0, 160, 2); x.fillRect(0, 126, 160, 2);
+  for (let i = 0; i < 4; i++) { x.fillStyle = `rgba(143,191,180,${0.35 - i * 0.07})`; x.fillRect(2, 4 + i * 3, 10 - i * 2, 1); x.fillRect(148 + i * 2, 4 + i * 3, 10 - i * 2, 1); }
+  P.pxText(x, 'INSERT KEY', 62, 120, '#c9a45a'); P.pxText(x, 'AES-256', 4, 120, '#5f8f86');
+  return c;
+}
+function panelCanvasK() {
+  const c = cv(128, 32), x = c.x, P = SPR();
+  x.fillStyle = '#0c2a28'; x.fillRect(0, 0, 128, 32);
+  for (let i = 0; i < 18; i++) P.pxText(x, HEX[(i * 7 + 3) & 15] + HEX[(i * 11) & 15], 2 + (i % 6) * 21, 3 + Math.floor(i / 6) * 9, 'rgba(143,191,180,.12)');
+  x.fillStyle = '#8a7340'; x.fillRect(0, 0, 128, 1); x.fillRect(0, 31, 128, 1);
+  return c;
+}
+function coinDoorK() {
+  const c = cv(64, 128), e = cv(64, 128), x = c.x, P = SPR();
+  x.fillStyle = '#0a2624'; x.fillRect(0, 0, 64, 128);
+  for (let y = 0; y < 128; y += 6) { P.pxText(x, (y * 37 >> 3).toString(2).slice(-3), 2, y, 'rgba(143,191,180,.12)'); P.pxText(x, (y * 13 >> 2).toString(2).slice(-3), 51, y, 'rgba(143,191,180,.12)'); }
+  x.fillStyle = '#061614'; x.fillRect(18, 14, 28, 34); x.fillStyle = '#0f3d3a'; x.fillRect(19, 15, 26, 32);
+  // a single key slot that glows
+  x.fillStyle = '#061614'; x.fillRect(29, 19, 6, 14); e.x.fillStyle = '#7fb8ac'; e.x.fillRect(31, 21, 2, 10); x.fillStyle = '#1d5c55'; x.fillRect(31, 21, 2, 10);
+  P.pxText(x, 'KEY', 26, 38, '#8fbfb4');
+  e.x.fillStyle = '#000'; const em = e.x.getImageData(0, 0, 64, 128); for (let i = 3; i < em.data.length; i += 4) if (!em.data[i]) { em.data[i - 3] = em.data[i - 2] = em.data[i - 1] = 0; em.data[i] = 255; } e.x.putImageData(em, 0, 0);
+  x.fillStyle = '#061614'; x.fillRect(22, 70, 20, 4);
+  return { map: tex(c, { clamp: true }), emissive: tex(e, { clamp: true }) };
+}
+// a cipher wheel (Caesar disc): outer ring A-Z, inner ring shifted, drawn once; the inner disc turns in the hall
+function cipherWheelCanvas(inner) {
+  const c = cv(96, 96), x = c.x, P = SPR(), A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  x.fillStyle = inner ? '#1d5c55' : '#8a7340'; x.beginPath(); x.arc(48, 48, inner ? 34 : 47, 0, Math.PI * 2); x.fill();
+  x.fillStyle = inner ? '#0a2624' : '#2a1f0c'; x.beginPath(); x.arc(48, 48, inner ? 31 : 44, 0, Math.PI * 2); x.fill();
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2 - Math.PI / 2, rr = inner ? 25 : 39;
+    P.pxText(x, A[(i + (inner ? 3 : 0)) % 26], Math.round(48 + Math.cos(a) * rr - 1), Math.round(48 + Math.sin(a) * rr - 2), inner ? '#a9cfc6' : '#d9c48f');
+  }
+  if (inner) { x.fillStyle = '#c9a45a'; x.fillRect(46, 40, 4, 16); x.fillRect(40, 46, 16, 4); x.fillStyle = '#0a2624'; x.fillRect(47, 47, 2, 2); }
+  return c;
+}
+
 // ---------- animated mini-game screens (64x48) ----------
 const SCREENS = [];
 function makeScreens() {
@@ -274,7 +338,9 @@ function drawScreens(t) {
 //  CABINET BUILDER
 // ============================================================
 const PROFILE = [[-0.50, 0], [-0.50, 1.95], [0.18, 1.95], [0.22, 1.92], [0.22, 1.70], [0.12, 1.66], [0.26, 1.14], [0.30, 1.12], [0.50, 1.02], [0.50, 0.94], [0.34, 0.88], [0.34, 0.06], [0.36, 0]];
-const SCR_TOP = PROFILE[5], SCR_BOT = PROFILE[6];
+// The krypto machine: taller, with a slanted hood over a leaning marquee and a deeper control panel.
+// Points 5-6 (the screen) must stay the same as PROFILE so the game screen and camera line up on both machines.
+const PROFILE_K = [[-0.50, 0], [-0.50, 2.08], [0.02, 2.08], [0.30, 1.93], [0.26, 1.70], [0.12, 1.66], [0.26, 1.14], [0.30, 1.12], [0.53, 1.01], [0.53, 0.93], [0.34, 0.87], [0.34, 0.06], [0.38, 0]];
 function quadBetween(a, b, x0, x1, mat) {   // a,b = [z,y]
   const g = new THREE.BufferGeometry();
   const p = new Float32Array([x0, a[1], a[0], x1, a[1], a[0], x0, b[1], b[0], x1, b[1], b[0]]);
@@ -284,29 +350,31 @@ function quadBetween(a, b, x0, x1, mat) {   // a,b = [z,y]
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
 }
 function makeCabinet(o) {
-  const grp = new THREE.Group(), w = o.w || 0.72, hw = w / 2, hue = o.hue || 300;
-  const shape = new THREE.Shape(PROFILE.map(([z, y]) => new THREE.Vector2(-z, y)));
+  const grp = new THREE.Group(), w = o.w || 0.72, hw = w / 2, hue = o.hue || 300, PR = o.profile || PROFILE, K = o.kind === 'krypto';
+  const SCR_TOP = PR[5], SCR_BOT = PR[6];
+  const shape = new THREE.Shape(PR.map(([z, y]) => new THREE.Vector2(-z, y)));
   const sg = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false });
   sg.rotateY(Math.PI / 2);
-  const side = std({ map: sideArt(hue, o.seed || 1, o.seed || 0), roughness: 0.6 });
-  const tmold = std({ color: new THREE.Color().setHSL(hue / 360, 0.9, 0.45), emissive: new THREE.Color().setHSL(hue / 360, 0.9, 0.3), emissiveIntensity: 0.55, roughness: 0.4 });
+  const side = std({ map: K ? sideArtK(o.seed || 1, PR[1][1]) : sideArt(hue, o.seed || 1, o.seed || 0), roughness: 0.6 });
+  const tmold = std({ color: K ? new THREE.Color(0x24564f) : new THREE.Color().setHSL(hue / 360, 0.9, 0.45), emissive: K ? new THREE.Color(0x1d5c55) : new THREE.Color().setHSL(hue / 360, 0.9, 0.3), emissiveIntensity: K ? 0.25 : 0.55, roughness: 0.4 });
   for (const sx of [-hw - 0.03, hw]) { const m = new THREE.Mesh(sg, [side, tmold]); m.position.x = sx; m.castShadow = m.receiveShadow = true; grp.add(m); }
-  const dark = std({ color: 0x120c1e, roughness: 0.7 }), x0 = -hw, x1 = hw;
+  const dark = std({ color: K ? 0x0b1c1c : 0x120c1e, roughness: 0.7 }), x0 = -hw, x1 = hw;
   // marquee
   const mc = o.marquee || marqueeCanvas(o.title || 'ARCADE', hue), mt = o.marqueeTex || tex(mc, { clamp: true, nomip: true });
-  const marq = std({ map: mt, emissiveMap: mt, emissive: 0xffffff, emissiveIntensity: o.player ? 2.6 : 1.8, roughness: 0.4 });
+  const marq = std({ map: mt, emissiveMap: mt, emissive: 0xffffff, emissiveIntensity: o.player ? (K ? 1.6 : 2.6) : 1.8, roughness: 0.4 });
   const segs = [];
-  for (let i = 2; i < PROFILE.length - 1; i++) {
+  for (let i = 2; i < PR.length - 1; i++) {
     let mat = dark;
     if (i === 3) mat = marq;
-    else if (i === 5) mat = std({ map: tex(bezelCanvas(hue), { clamp: true }), roughness: 0.35 });
-    else if (i === 7) mat = std({ map: tex(panelCanvas(hue), { clamp: true }), roughness: 0.5 });
+    else if (i === 2 && K) mat = tmold;   // the glowing hood
+    else if (i === 5) mat = std({ map: tex(K ? bezelCanvasK() : bezelCanvas(hue), { clamp: true }), roughness: 0.35 });
+    else if (i === 7) mat = std({ map: tex(K ? panelCanvasK() : panelCanvas(hue), { clamp: true }), roughness: 0.5 });
     else if (i === 8) mat = tmold;
-    else if (i === 10) { const cd = coinDoor(hue); mat = std({ map: cd.map, emissiveMap: cd.emissive, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.6 }); }
-    segs.push(grp.add(quadBetween(PROFILE[i], PROFILE[i + 1], x0, x1, mat)));
+    else if (i === 10) { const cd = K ? coinDoorK() : coinDoor(hue); mat = std({ map: cd.map, emissiveMap: cd.emissive, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.6 }); }
+    segs.push(grp.add(quadBetween(PR[i], PR[i + 1], x0, x1, mat)));
   }
-  grp.add(quadBetween(PROFILE[1], PROFILE[2], x0, x1, dark));
-  grp.add(quadBetween(PROFILE[0], PROFILE[1], x1, x0, dark));
+  grp.add(quadBetween(PR[1], PR[2], x0, x1, dark));
+  grp.add(quadBetween(PR[0], PR[1], x1, x0, dark));
   // screen (slightly recessed into the bezel)
   const [za, ya] = SCR_TOP, [zb, yb] = SCR_BOT, len = Math.hypot(zb - za, yb - ya);
   const n = V3(0, (zb - za) / len, -(yb - ya) / len);   // outward normal (+z,+y)
@@ -318,11 +386,11 @@ function makeCabinet(o) {
   scr.lookAt(scr.position.clone().add(n));
   grp.add(scr);
   // control panel hardware
-  const pa = PROFILE[7], pb = PROFILE[8], pl = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+  const pa = PR[7], pb = PR[8], pl = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
   const pdir = V3(0, (pb[1] - pa[1]) / pl, (pb[0] - pa[0]) / pl), pn = V3(0, (pb[0] - pa[0]) / pl, -(pb[1] - pa[1]) / pl);
   const pAt = (s, x) => V3(x, pa[1], pa[0]).addScaledVector(pdir, s);
   const buttons = [];
-  const BC = [0xff4d5e, 0x3fa7ff, 0xffd23f, 0x3dff8b];
+  const BC = [0xff4d5e, 0x3fa7ff, 0xffd23f, 0x3dff8b];   // same colours as the A-D answer keys on both machines
   const bx = o.player ? [-0.03, 0.07, 0.17, 0.27] : [0.0, 0.08, 0.16];
   bx.forEach((x, i) => {
     const col = o.player ? BC[i] : BC[(i + (o.seed || 0)) % 4];
@@ -336,10 +404,38 @@ function makeCabinet(o) {
   });
   const jx = (o.player ? -0.2 : -0.16) * w / 0.72, jp = pAt(pl * 0.5, jx);
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.09, 6), std({ color: 0xb0b0c0, metalness: 0.6, roughness: 0.3 }));
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), std({ color: 0xd0202f, roughness: 0.3 }));
+  const ball = K ? new THREE.Mesh(new THREE.OctahedronGeometry(0.033, 0), std({ color: 0x6f9e95, roughness: 0.3, emissive: 0x1d5c55, emissiveIntensity: 0.25 }))   // a "gem" knob on the krypto stick
+    : new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), std({ color: 0xd0202f, roughness: 0.3 }));
   const joy = new THREE.Group(); joy.position.copy(jp); joy.quaternion.setFromUnitVectors(V3(0, 1, 0), pn);
   stick.position.y = 0.045; ball.position.y = 0.095; joy.add(stick); joy.add(ball); stick.castShadow = ball.castShadow = true; grp.add(joy);
-  grp.userData = { buttons, joy, scr, n, mid, marq, sh, len };
+  const extra = { wheels: [] };
+  if (K) {
+    // padlock on the roof
+    const gold = std({ color: 0xc9a45a, metalness: 0.75, roughness: 0.35, emissive: 0x3a2a08, emissiveIntensity: 0.3 });
+    const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 8, 18, Math.PI), std({ color: 0xc8d8d0, metalness: 0.85, roughness: 0.25 }));
+    const lockY = PR[1][1], lockZ = -0.12;
+    shackle.position.set(0, lockY + 0.21, lockZ); grp.add(shackle);
+    const legs = [-0.085, 0.085].map(lx => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), shackle.material); l.position.set(lx, lockY + 0.19, lockZ); grp.add(l); return l; });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.17, 0.1), gold); body.position.set(0, lockY + 0.03 + 0.055, lockZ); body.castShadow = true; grp.add(body);
+    const kh = cv(16, 16); kh.x.fillStyle = '#c9a45a'; kh.x.fillRect(0, 0, 16, 16); kh.x.fillStyle = '#0a1a10'; kh.x.fillRect(6, 3, 4, 4); kh.x.fillRect(7, 6, 2, 7);
+    const khT = tex(kh, { clamp: true, nomip: true });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.17), std({ map: khT, metalness: 0.7, roughness: 0.35, emissive: 0x3a2a08, emissiveIntensity: 0.3 }));
+    face.position.set(0, body.position.y, lockZ + 0.051); grp.add(face);
+    extra.lock = { body, shackle, legs };
+    // cipher wheels on both sides of the marquee
+    const ringT = tex(cipherWheelCanvas(false), { clamp: true, nomip: true }), innerT = tex(cipherWheelCanvas(true), { clamp: true, nomip: true });
+    const wy = (PR[3][1] + PR[4][1]) / 2, wz = (PR[3][0] + PR[4][0]) / 2 - 0.16;
+    for (const sx of [-1, 1]) {
+      const g = new THREE.Group(); g.position.set(sx * (hw + 0.034), wy, wz); g.rotation.y = sx * Math.PI / 2; grp.add(g);
+      const ring = new THREE.Mesh(new THREE.CircleGeometry(0.15, 28), std({ map: ringT, emissiveMap: ringT, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.5, transparent: true, alphaTest: 0.5 }));
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.108, 28), std({ map: innerT, emissiveMap: innerT, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.5, transparent: true, alphaTest: 0.5 }));
+      inner.position.z = 0.004; g.add(ring); g.add(inner);
+      extra.wheels.push(inner);
+    }
+    // green glow from the marquee onto the floor and the player
+    const glow = new THREE.PointLight(0x5f9f95, 0.25, 2.2, 2); glow.position.set(0, wy, PR[3][0] + 0.35); grp.add(glow); extra.glow = glow;
+  }
+  grp.userData = Object.assign({ buttons, joy, scr, n, mid, marq, sh, len }, extra);
   return grp;
 }
 
@@ -537,9 +633,14 @@ function buildHall() {
   }
   // ---- the player's cabinet
   {
-    const mc = cv(256, 58); L.marqC = mc; L.marqT = tex(mc, { clamp: true, nomip: true });
-    const c = makeCabinet({ player: true, title: 'NÄTVERKSSÄKERHET', hue: 320, seed: 7, marquee: mc, marqueeTex: L.marqT, w: 0.78 });
-    s.add(c); L.cab = c;
+    // one player cabinet per course; W.setCourse() shows the right one (same place, same screen)
+    const mc = cv(256, 58), mt = tex(mc, { clamp: true, nomip: true });
+    const c = makeCabinet({ player: true, title: 'NÄTVERKSSÄKERHET', hue: 320, seed: 7, marquee: mc, marqueeTex: mt, w: 0.78 });
+    c.userData.marqC = mc; c.userData.marqT = mt; c.userData.kind = 'natverk';
+    const kc = cv(256, 72), kt = tex(kc, { clamp: true, nomip: true });
+    const ck = makeCabinet({ player: true, kind: 'krypto', profile: PROFILE_K, title: 'KRYPTO ARCADE', hue: 172, seed: 11, marquee: kc, marqueeTex: kt, w: 0.78 });
+    ck.userData.marqC = kc; ck.userData.marqT = kt; ck.userData.kind = 'krypto'; ck.visible = false;
+    s.add(c); s.add(ck); L.cabs = { natverk: c, krypto: ck }; L.cab = c;
     L.scrLight = new THREE.PointLight(0x6fa8ff, 1.4, 3.5, 2);
     L.scrLight.position.copy(c.userData.mid).addScaledVector(c.userData.n, 0.55).add(V3(0, -0.25, 0)); s.add(L.scrLight);
     OBST.push([-0.55, -0.7, 0.6, 1.2]);
@@ -1127,8 +1228,17 @@ W.lookAway = () => cur !== hall || CAM.cine ? 1 : Math.max(Math.abs(CAM.sx), Mat
 const A_charge = () => (GS().charge >= 0 ? 1 : 0);
 // a canvas copy of the DOM screen, shown on the 3D glass when the DOM screen is hidden
 W.setMirror = (c) => {
-  const m = L.cab.userData.scr.material, t = tex(c, { clamp: true }); t.minFilter = THREE.LinearMipmapLinearFilter;
-  m.map = t; m.emissiveMap = t; m.color.set(0xffffff); m.emissive.set(0xffffff); m.emissiveIntensity = 0.95; m.needsUpdate = true; W.mirrorTex = t;
+  const t = tex(c, { clamp: true }); t.minFilter = THREE.LinearMipmapLinearFilter;
+  for (const cab of Object.values(L.cabs)) { const m = cab.userData.scr.material; m.map = t; m.emissiveMap = t; m.color.set(0xffffff); m.emissive.set(0xffffff); m.emissiveIntensity = 0.95; m.needsUpdate = true; }
+  W.mirrorTex = t;
+};
+// which course's machine stands in front of the player ('natverk' | 'krypto'); switched live
+W.setCourse = (c) => {
+  const cab = L.cabs[c] || L.cabs.natverk;
+  for (const k in L.cabs) L.cabs[k].visible = L.cabs[k] === cab;
+  L.cab = cab; W.course = cab.userData.kind;
+  if (L.scrBase) L.scrBase.set(cab.userData.kind === 'krypto' ? 0x7aa8b0 : 0x6fa8ff);
+  lastSpriteF = -1;
 };
 W.mirrorDirty = () => { if (W.mirrorTex) W.mirrorTex.needsUpdate = true; };
 // demo/test helper: send the named crowd members (e.g. the cameos) to watch the player
@@ -1234,7 +1344,7 @@ function frameHall(t, dt, A) {
   L.signArcade.material.color.setScalar(Math.sin(t * 40) > 0.97 && Math.floor(t * 0.7) % 5 === 0 ? 0.8 : 3.2);
   // screen glow follows the quiz feedback
   const gk = A.glow && t - A.glowT < 0.9 ? 1 - (t - A.glowT) / 0.9 : 0;
-  const base = new THREE.Color(0x6fa8ff), gc = new THREE.Color(A.glow || '#ffffff');
+  const base = L.scrBase || (L.scrBase = new THREE.Color(W.course === 'krypto' ? 0x7aa8b0 : 0x6fa8ff)), gc = new THREE.Color(A.glow || '#ffffff');
   L.scrLight.color.copy(base).lerp(gc, gk); L.scrLight.intensity = A.screenOff ? 0.15 : 1.4 + gk * 3;
   const sm = L.cab.userData.scr.material; if (sm.emissiveMap) { sm.emissive.set(0xffffff).lerp(gc, gk * 0.5); sm.emissiveIntensity = A.screenOff ? 0.02 : 0.95; } else sm.emissive.copy(new THREE.Color(0x0a1630)).lerp(gc, gk * 0.6);
   // music-reactive speakers
@@ -1245,7 +1355,9 @@ function frameHall(t, dt, A) {
   ud.buttons.forEach((b, i) => { const pt = t - A.btnT[i], dn = pt >= 0 && pt < 0.3; b.mesh.position.copy(b.base).addScaledVector(b.n, dn ? -0.009 : 0); b.mesh.material.emissiveIntensity = dn ? 2.2 : 0.25; });
   const jt = t - A.joyT, jd = jt >= 0 && jt < 0.25 ? A.joyDir : 0;
   ud.joy.rotation.z = -jd * 0.35 + Math.sin(t * 0.9) * 0.02;
-  if (Math.floor(t * 12) !== lastSpriteF) drawMarquee(t, A);
+  if (Math.floor(t * 12) !== lastSpriteF) (ud.kind === 'krypto' ? drawMarqueeK : drawMarquee)(t, A);
+  for (const [i, wh] of (ud.wheels || []).entries()) wh.rotation.z = (i ? -1 : 1) * (t * 0.25 + (t - A.marqT < 1.6 ? (t - A.marqT) * 2.5 : 0));
+  if (ud.glow) ud.glow.intensity = (A.screenOff ? 0.08 : 0.25) * (Math.sin(t * 31) > 0.99 ? 0.4 : 1);
   if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) drawScreens(t);
   // ---- characters (sprites redrawn at 12 fps for pixel-art cadence)
   const f = Math.floor(t * 12), redraw = f !== lastSpriteF; lastSpriteF = f;
@@ -1274,7 +1386,7 @@ function frameHall(t, dt, A) {
   }
 }
 function drawMarquee(t, A) {
-  const c = L.marqC, x = c.x, P = SPR(), fast = t - A.marqT < 1.6, W2 = c.w, H2 = c.h;
+  const c = L.cab.userData.marqC, x = c.x, P = SPR(), fast = t - A.marqT < 1.6, W2 = c.w, H2 = c.h;
   x.fillStyle = '#12061a'; x.fillRect(0, 0, W2, H2);
   const g = x.createLinearGradient(0, 6, 0, H2 - 6); g.addColorStop(0, '#4a1240'); g.addColorStop(0.5, '#a0246e'); g.addColorStop(1, '#4a1a10');
   x.fillStyle = g; x.fillRect(4, 7, W2 - 8, H2 - 14);
@@ -1285,8 +1397,34 @@ function drawMarquee(t, A) {
   x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < w; i += 3) x.fillRect(x0 + i, y0 - 1, 1, 1);
   const stp = Math.floor(t * (fast ? 16 : 5));
   for (let i = 0; i < 42; i++) { x.fillStyle = (i + stp) % 3 === 0 ? '#fff7a8' : '#4a3010'; x.fillRect(4 + i * 6, 2, 3, 3); x.fillStyle = (i + stp + 1) % 3 === 0 ? '#fff7a8' : '#4a3010'; x.fillRect(4 + i * 6, H2 - 5, 3, 3); }
-  L.marqT.needsUpdate = true;
+  L.cab.userData.marqT.needsUpdate = true;
   L.cab.userData.marq.emissiveIntensity = fast ? 1.4 : (Math.sin(t * 23) > 0.97 ? 0.65 : 0.95);
+}
+// KRYPTO ARCADE: green/gold, a lock and a key, a scrolling hex line and binary chaser lights
+function drawMarqueeK(t, A) {
+  const ud = L.cab.userData, c = ud.marqC, x = c.x, P = SPR(), fast = t - A.marqT < 1.6, W2 = c.w, H2 = c.h;
+  x.fillStyle = '#061614'; x.fillRect(0, 0, W2, H2);
+  const g = x.createLinearGradient(0, 7, 0, H2 - 7); g.addColorStop(0, '#123f3b'); g.addColorStop(0.5, '#1d5c55'); g.addColorStop(1, '#0b2a27');
+  x.fillStyle = g; x.fillRect(4, 7, W2 - 8, H2 - 14);
+  // scrolling hex dump behind the title
+  const off = Math.floor(t * (fast ? 40 : 12));
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 42; i++) P.pxText(x, HEX[(i * 7 + row * 5 + Math.floor((off + i * 3) / 9)) & 15], 6 + ((i * 6 + off * (row & 1 ? 1 : -1)) % 246 + 246) % 246, 10 + row * 20, 'rgba(170,215,205,.07)');
+  // KRYPTO (white-green) ARCADE (gold) on one line, like the other machine
+  const s3 = 3, t1 = 'KRYPTO', t2 = 'ARCADE', w1 = P.pxW(t1, s3), gap = 4 * s3, w = w1 + gap + P.pxW(t2, s3), x0 = (W2 - w) >> 1, y0 = (H2 >> 1) - 9;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 3], [3, 3]]) { P.pxText(x, t1, x0 + dx, y0 + dy, '#04100f', s3); P.pxText(x, t2, x0 + w1 + gap + dx, y0 + dy, '#2a1a00', s3); }
+  P.pxText(x, t1, x0, y0, '#cfe8e1', s3);
+  P.pxText(x, t2, x0 + w1 + gap, y0, (Math.floor(t * 2) & 1) || fast ? '#d6b46a' : '#c9a45a', s3);
+  x.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < w; i += 3) x.fillRect(x0 + i, y0 - 1, 1, 1);
+  // padlock (left, springs open on a right answer) and key (right)
+  const px = (rows, ox, oy, cols, k) => rows.forEach((r, yy) => { for (let xx = 0; xx < r.length; xx++) if (r[xx] !== '0') { x.fillStyle = cols[r[xx]]; x.fillRect(ox + xx * k, oy + yy * k, k, k); } });
+  const open = fast && (Math.floor(t * 6) & 1);
+  px(open ? ['0011100', '0100010', '0000010', '1111111', '1112111', '1112111', '1111111'] : ['0011100', '0100010', '0100010', '1111111', '1112111', '1112111', '1111111'], 10, (H2 >> 1) - 10, { 1: '#c9a45a', 2: '#04100f' }, 3);
+  px(['0111000000', '1000100000', '1000111111', '1000100101', '0111000101'], W2 - 10 - 10 * 3, (H2 >> 1) - 7, { 1: '#c9a45a' }, 3);
+  // binary chaser lights along the edges
+  const stp = Math.floor(t * (fast ? 16 : 5));
+  for (let i = 0; i < 42; i++) { const on = ((i * 5 + stp) >> 1) & 1; x.fillStyle = on ? '#9fc7bd' : '#123f3b'; x.fillRect(4 + i * 6, 2, 3, 3); x.fillStyle = on ? '#2a1f0c' : '#b89a5a'; x.fillRect(4 + i * 6, H2 - 5, 3, 3); }
+  ud.marqT.needsUpdate = true;
+  ud.marq.emissiveIntensity = fast ? 0.9 : (Math.sin(t * 19) > 0.97 ? 0.45 : 0.62);
 }
 function frameStreet(t, dt, A) {
   const S = L.street, tt = t - A.outsideT0;
