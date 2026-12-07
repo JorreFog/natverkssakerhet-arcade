@@ -156,6 +156,22 @@ td.n{color:#fff} .empty{text-align:center;color:var(--dim);padding:40px 0}
 .dcard .dk{font-family:'PS2P';font-size:11px;color:var(--dim)}
 .dcard.last{border-color:#fff}
 .dcard.easy .dn{color:var(--gr)} .dcard.medium .dn{color:var(--yl)} .dcard.hard .dn{color:#ff9f1c} .dcard.extreme .dn{color:var(--rd)}
+.coursetag{font-family:'PS2P';font-size:12px;color:var(--cy);text-align:center;margin:-4px 0 10px;letter-spacing:1px}
+body[data-course=krypto] .coursetag{color:var(--gr)}
+#courses{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:14px 10px 6px}
+.ccard{display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;padding:20px 18px;min-height:250px;background:#0d1838;border:4px solid #2b3f7d;box-shadow:6px 6px 0 #05112b;transition:transform .08s;position:relative;overflow:hidden}
+.ccard:not(:disabled):hover,.ccard:focus-visible{transform:translate(-3px,-3px);box-shadow:9px 9px 0 #05112b;outline:none}
+.ccard .cn{font-family:'PS2P';font-size:19px;line-height:1.45}
+.ccard .cd{font-size:28px;color:#dbe8ff}
+.ccard .dk{font-family:'PS2P';font-size:11px;color:var(--dim);margin-top:auto}
+.ccard.natverk .cn{color:#ff6ac1} .ccard.krypto .cn{color:var(--gr)}
+.ccard.natverk{background:linear-gradient(160deg,#2a0f3e,#0d1838 60%)} .ccard.krypto{background:linear-gradient(160deg,#06301e,#04140e 60%);border-color:#1f6b45;box-shadow:6px 6px 0 #021208}
+.ccard.natverk:not(:disabled):hover{border-color:#ff3caa} .ccard.krypto:not(:disabled):hover{border-color:var(--gr)}
+.ccard.last{border-color:#fff!important}
+.ccard:disabled{opacity:.45;cursor:not-allowed}
+.ccard::after{position:absolute;right:12px;top:10px;font-family:'PS2P';font-size:40px;opacity:.18}
+.ccard.natverk::after{content:"#"} .ccard.krypto::after{content:"0x"}
+.hcourse{color:var(--cy)} body[data-course=krypto] .hcourse{color:var(--gr)}
 .dcard.easy:hover{border-color:var(--gr)} .dcard.medium:hover{border-color:var(--yl)} .dcard.hard:hover{border-color:#ff9f1c} .dcard.extreme:hover{border-color:var(--rd)}
 
 /* ---------- HUD (scaled with --k) ---------- */
@@ -224,11 +240,13 @@ td.n{color:#fff} .empty{text-align:center;color:var(--dim);padding:40px 0}
     <canvas id="logo" width="290" height="168"></canvas>
     <div class="tmenu" id="tmenu">
       <button class="titem" id="b-start"><i>▶</i>STARTA SPELET</button>
+      <button class="titem" id="b-course"><i>▶</i>BYT KURS</button>
       <button class="titem" id="b-scores"><i>▶</i>HIGHSCORE</button>
       <button class="titem" id="b-tut"><i>▶</i>SÅ SPELAR DU</button>
       <button class="titem" id="b-settings"><i>▶</i>INSTÄLLNINGAR</button>
     </div>
-    <div class="credit"><span class="blink">TRYCK ENTER</span> · 50 FRÅGOR · 60 MIN · <span style="color:var(--yl)">RICKARD SÄLJER LEDTRÅDAR</span></div>
+    <div class="credit" id="t-course" style="color:var(--cy);margin-top:4px"></div>
+    <div class="credit" style="margin-top:2px"><span class="blink">TRYCK ENTER</span> · 50 FRÅGOR · 60 MIN · <span style="color:var(--yl)">RICKARD SÄLJER LEDTRÅDAR</span></div>
     <div class="ticker"><div id="ticker-in"></div></div>
   </div>
   <!-- QUIZ -->
@@ -247,11 +265,20 @@ td.n{color:#fff} .empty{text-align:center;color:var(--dim);padding:40px 0}
     <div id="confirm"><div class="ps" style="font-size:22px;line-height:1.6">AVSLUTA SPELET?<br><span style="font-size:13px;color:var(--dim)">Rundan sparas inte i highscore.</span></div>
       <div class="row"><button class="btn mg" id="b-quit-yes">JA, AVSLUTA</button><button class="btn" id="b-quit-no">NEJ, FORTSÄTT</button></div></div>
   </div>
+  <!-- COURSE -->
+  <div class="view" id="v-course">
+    <h2 id="course-h">VÄLJ KURS</h2>
+    <div class="note" style="text-align:center">Varje kurs har egna frågor, egen highscore-lista och en egen arkadmaskin.</div>
+    <div id="courses"></div>
+    <div class="row"><button class="btn mg" id="b-menu">TILLBAKA</button></div>
+    <div class="note" style="text-align:center;margin-top:8px">Piltangenter + Enter eller 1–2 · Esc tillbaka</div>
+  </div>
   <!-- DIFFICULTY -->
   <div class="view" id="v-diff">
     <h2>VÄLJ SVÅRIGHETSGRAD</h2>
+    <div class="coursetag" id="diff-course"></div>
     <div id="diffs"></div>
-    <div class="row"><button class="btn mg" id="b-menu">TILLBAKA</button></div>
+    <div class="row"><button class="btn mg" id="b-menu">TILLBAKA</button><button class="btn" id="b-course2">BYT KURS</button></div>
     <div class="note" style="text-align:center;margin-top:8px">Piltangenter + Enter eller 1–4 · Esc tillbaka</div>
   </div>
   <div class="view scroll" id="v-result"></div>
@@ -264,7 +291,7 @@ td.n{color:#fff} .empty{text-align:center;color:var(--dim);padding:40px 0}
   <div>FEL <span id="h-wrong">0</span>/<span id="h-max">10</span> · <span id="mood">LUGN</span></div>
 </div></div>
 <div class="hud" id="hud-r"><div class="hudbox">
-  <div>MYNT · <span id="h-diff">HARD</span></div>
+  <div><span id="h-course" class="hcourse">NÄTVERK</span> · MYNT · <span id="h-diff">HARD</span></div>
   <div id="coins"><i class="coin"></i><span id="h-coins">×5</span></div>
 </div>
 <div id="hud-btns"><button class="btn sm" id="b-music">♪ PÅ</button><button class="btn sm" id="b-sound">LJUD PÅ</button><button class="btn sm mg" id="b-quit" style="display:none">AVSLUTA</button></div></div>
@@ -288,6 +315,7 @@ __MUSIC__
 "use strict";
 /*__SPRITES__*/
 /*__AUDIO__*/
+/*__COURSES__*/
 /*__GAME__*/
 /*__QUESTIONS__*/
 window.addEventListener('load', () => setTimeout(boot, 30));

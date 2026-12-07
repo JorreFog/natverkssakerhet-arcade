@@ -7,7 +7,13 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('nsq_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('nsq_' + k, JSON.stringify(v)); } catch (e) { } }
 };
-const CATS = { N: 'Nätverksgrunder', H: 'Hotbild', A: 'Säkerhetsarkitektur', F: 'Firewalls', Z: 'Zoner, regler & NAT', P: 'Säkerhetspolicy', B: 'Hostbrandväggar', L: 'Loggning & hardening', D: 'IDS', I: 'IPS', T: 'Integration & trender' };
+// Kurserna (COURSES) kommer från src/kurser/kurser.json via build.py: namn, kategorier, maskinens text.
+// Frågorna ligger i src/kurser/<kurs>/q*.js; build.py sätter QCOURSE('<kurs>') före varje kurs filer.
+const COURSE_KEYS = Object.keys(COURSES), DEF_COURSE = 'natverk';
+const courseOf = s => (s && COURSES[s.course]) ? s.course : DEF_COURSE;   // gamla sparade resultat saknar course = natverk
+const catName = (course, c) => (COURSES[course] || COURSES[DEF_COURSE]).cats[c] || c;
+// per-kurs-nycklar i localStorage: natverk behåller de gamla namnen (ingen spelare tappar något)
+const lsKey = (k, course) => course === DEF_COURSE ? k : k + '_' + course;
 const DIFFS = {
   easy: { n: 'EASY', coins: Infinity, maxWrong: 30, d: 'obegränsat med mynt, 30 fel' },
   medium: { n: 'MEDIUM', coins: 10, maxWrong: 20, d: '10 mynt, 20 fel' },
@@ -15,23 +21,27 @@ const DIFFS = {
   extreme: { n: 'EXTREME', coins: 1, maxWrong: 3, d: '1 mynt, 3 fel' }
 };
 const TOTAL = 50, TIME_MS = 60 * 60 * 1000, VISITOR_ODDS = 1 / 50, CAMEO_ODDS = 1 / 20;
-const QUESTIONS = [];
+const QB = {}; let QCUR = DEF_COURSE;
+function QCOURSE(c) { QCUR = c; QB[c] = QB[c] || []; }
+const questionsOf = c => QB[c] || [];
+const playable = c => !!COURSES[c] && questionsOf(c).length >= TOTAL;
 function hashQ(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
-function Q(c, q, a, w1, w2, w3, h, e, s) { QUESTIONS.push({ id: hashQ(q), c, q, opts: [a, w1, w2, w3], h, e, s }); }
+function Q(c, q, a, w1, w2, w3, h, e, s) { (QB[QCUR] || (QB[QCUR] = [])).push({ id: hashQ(q), c, q, opts: [a, w1, w2, w3], h, e, s, course: QCUR }); }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; }
 const pick = a => a[Math.random() * a.length | 0];
 const pad = (n, l) => String(n).padStart(l || 2, '0');
 const fmtT = s => pad(Math.floor(s / 60)) + ':' + pad(Math.floor(s % 60));
 
-let SET = Object.assign({ diff: 'hard', sound: true, music: true, mvol: 0.55, ambi: true, avol: 0.5, crt: true, cam: true, name: '' }, LS.get('set', {}));
+let SET = Object.assign({ diff: 'hard', course: DEF_COURSE, sound: true, music: true, mvol: 0.55, ambi: true, avol: 0.5, crt: true, cam: true, name: '' }, LS.get('set', {}));
 if (!DIFFS[SET.diff]) SET.diff = 'hard';
+if (!COURSES[SET.course]) SET.course = DEF_COURSE;
 const saveSet = () => LS.set('set', SET);
 
 // state shared with the 3D world
 const A = window.GS = {
   lvl: 0, reactT: -9, nodT: -9, rick: 'idle', rickGrinT: -9, rickHover: false,
   btnT: [-9, -9, -9, -9], joyT: -9, joyDir: 0, glow: null, glowT: -9, marqT: -9,
-  hideDoorman: false, charge: -1, outsideT0: 0, camOn: true, musicLevel: 0, screenOff: false, coinFly: null
+  hideDoorman: false, charge: -1, outsideT0: 0, camOn: true, musicLevel: 0, screenOff: false, coinFly: null, course: SET.course
 };
 
 // ---------- sound effects ----------
@@ -78,7 +88,7 @@ const SFX = window.SFX = {
 };
 
 // ---------- game state ----------
-const G = { mode: 'title', qs: [], i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, coins: 5, used: 0, diff: 'hard', maxWrong: 10, deadline: 0, t0: 0, answered: false, hint: false, order: [], log: [], last: null, wrongRun: 0, visitorAt: -1 };
+const G = { mode: 'title', course: SET.course, qs: [], i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, coins: 5, used: 0, diff: 'hard', maxWrong: 10, deadline: 0, t0: 0, answered: false, hint: false, order: [], log: [], last: null, wrongRun: 0, visitorAt: -1 };
 let NOW = 0, dlgOpen = false, timerId = 0, lastTick = -1;
 const mouse = { x: 0, y: 0, cx: -1, cy: -1 };
 
@@ -97,6 +107,7 @@ function hud() {
   $('#mood').style.color = ['#3dff8b', '#ffd23f', '#ffb347', '#ff9f1c', '#ff6b4a', '#ff4d5e'][A.lvl];
   $('#h-coins').textContent = coinStr(inGame() ? G.coins : DIFFS[SET.diff].coins);
   $('#h-diff').textContent = DIFFS[inGame() ? G.diff : SET.diff].n;
+  const hc = inGame() ? G.course : SET.course; $('#h-course').textContent = COURSES[hc].short; document.body.dataset.course = hc;
   $('#b-sound').textContent = SET.sound ? 'LJUD PÅ' : 'LJUD AV';
   $('#b-music').textContent = SET.music ? '♪ PÅ' : '♪ AV';
   $('#b-quit').style.display = G.mode === 'play' ? '' : 'none';
@@ -106,8 +117,8 @@ function hud() {
 }
 
 // ---------- question selection: random, unseen first, a few earlier misses ----------
-function pickQuestions() {
-  const st = LS.get('stat', {}), sh = shuffle(QUESTIONS.slice());
+function pickQuestions(course) {
+  const st = LS.get(lsKey('stat', course), {}), sh = shuffle(questionsOf(course).slice());
   const missed = sh.filter(q => st[q.id] && st[q.id].m).slice(0, 10);
   const rest = sh.filter(q => !missed.includes(q)).sort((a, b) => ((st[a.id] || {}).s || 0) - ((st[b.id] || {}).s || 0)).slice(0, TOTAL - missed.length);
   return shuffle(missed.concat(rest));
@@ -115,7 +126,9 @@ function pickQuestions() {
 
 function startGame(force) {
   const D = DIFFS[SET.diff];
-  Object.assign(G, { mode: 'play', qs: pickQuestions(), i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, diff: SET.diff, coins: D.coins, maxWrong: D.maxWrong, used: 0, log: [], wrongRun: 0, t0: Date.now(), deadline: Date.now() + TIME_MS });
+  if (!playable(SET.course)) SET.course = DEF_COURSE;
+  setCourse(SET.course);
+  Object.assign(G, { mode: 'play', course: SET.course, qs: pickQuestions(SET.course), i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, diff: SET.diff, coins: D.coins, maxWrong: D.maxWrong, used: 0, log: [], wrongRun: 0, t0: Date.now(), deadline: Date.now() + TIME_MS });
   G.visitorAt = Math.random() < VISITOR_ODDS ? 3 + (Math.random() * 30 | 0) : -1;
   World.setCameos({ volt: Math.random() < CAMEO_ODDS || (force && force.volt), pelle: Math.random() < CAMEO_ODDS || (force && force.pelle) });
   A.lvl = 0; A.hideDoorman = false; A.marqT = NOW; A.charge = -1; A.screenOff = false; $('#screen').classList.remove('off');
@@ -138,7 +151,7 @@ function showQ() {
   const q = G.qs[G.i]; G.answered = false; G.hint = false; G.order = shuffle([0, 1, 2, 3]);
   $('#q-no').textContent = 'FRÅGA ' + pad(G.i + 1) + '/' + TOTAL;
   $('#q-score').textContent = 'POÄNG ' + pad(G.score, 4);
-  $('#q-cat').textContent = CATS[q.c].toUpperCase();
+  $('#q-cat').textContent = catName(G.course, q.c).toUpperCase();
   const qt = $('#q-text'); qt.textContent = q.q; qt.className = q.q.length > 210 ? 'xl' : q.q.length > 115 ? 'long' : '';
   $('#q-ans').innerHTML = G.order.map((o, k) => `<button class="ans" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(q.opts[o])}</span></button>`).join('');
   $('#q-hint').classList.remove('on'); $('#q-fb').classList.remove('on');
@@ -201,7 +214,7 @@ function answer(k) {
     World.crowdEvent('wrong', { wrongRun: G.wrongRun, prevStreak, lvl: lv, recentWrong: recent });
   }
   G.log.push({ q, ok, chosen: q.opts[G.order[k]], hint: G.hint, pts });
-  const st = LS.get('stat', {}), e = st[q.id] || { s: 0 }; e.s++; if (ok) delete e.m; else e.m = 1; st[q.id] = e; LS.set('stat', st);
+  const sk = lsKey('stat', G.course), st = LS.get(sk, {}), e = st[q.id] || { s: 0 }; e.s++; if (ok) delete e.m; else e.m = 1; st[q.id] = e; LS.set(sk, st);
   const v = $('#fb-verdict'); v.className = ok ? 'ok' : 'no'; v.textContent = ok ? '✔ RÄTT  +' + pts : '✘ FEL';
   $('#fb-expl').textContent = q.e; $('#fb-src').textContent = 'KÄLLA: ' + q.s + (G.hint ? ' · LEDTRÅD ANVÄND' : '');
   const last = G.i === TOTAL - 1, outNow = G.wrong >= G.maxWrong;
@@ -250,7 +263,7 @@ function finish(reason) {
   clearInterval(timerId);
   const used = Math.min(TIME_MS, Date.now() - G.t0) / 1000;
   G.mode = 'over'; closeDlg(true);
-  G.last = { score: G.score, right: G.right, wrong: G.wrong, n: G.log.length, diff: G.diff, maxWrong: G.maxWrong, coins: G.used, time: Math.round(used), reason, best: G.best, date: new Date().toISOString().slice(0, 10), saved: false };
+  G.last = { course: G.course, score: G.score, right: G.right, wrong: G.wrong, n: G.log.length, diff: G.diff, maxWrong: G.maxWrong, coins: G.used, time: Math.round(used), reason, best: G.best, date: new Date().toISOString().slice(0, 10), saved: false };
   if (reason !== 'out') A.lvl = Math.min(A.lvl, 1);
   if (reason === 'done') { SFX.fan(); rain(50); A.marqT = NOW; } else if (reason === 'time') SFX.sad();
   renderResult(); view('result'); hud();
@@ -259,7 +272,7 @@ function shareText(L) {
   const pct = Math.round(L.right / TOTAL * 100), D = DIFFS[L.diff] || { n: '?' };
   const head = L.reason === 'out' ? `🚪 Utkastad av Mariams dörrvakt efter ${L.wrong} fel!` : L.reason === 'time' ? '⏰ Tiden tog slut!' : (pct >= 90 ? '🏆 Klarade hela testet!' : '✅ Klarade hela testet!');
   return [
-    '🕹️ **Nätverkssäkerhet Arcade**',
+    '🕹️ **' + COURSES[courseOf(L)].share + '**',
     head,
     `> **${L.score} poäng** · ${L.right}/${TOTAL} rätt (${pct} %)`,
     `> Nivå: **${D.n}** · Tid: **${fmtT(L.time)}**`,
@@ -276,11 +289,13 @@ function renderResult() {
   const head = { done: 'TESTET KLART!', time: 'TIDEN ÄR UTE!', out: 'UTKASTAD EFTER ' + L.wrong + ' FEL' }[L.reason];
   const per = {};
   G.log.forEach(l => { const p = per[l.q.c] || (per[l.q.c] = { r: 0, n: 0 }); p.n++; if (l.ok) p.r++; });
+  const CATS = COURSES[courseOf(L)].cats;
   const areas = Object.keys(CATS).filter(c => per[c]).map(c => { const p = per[c], k = p.r / p.n; return `<div class="area"><span>${CATS[c]}</span><div class="bar"><i class="${k < 0.5 ? 'low' : k < 0.75 ? 'mid' : ''}" style="width:${Math.round(k * 100)}%"></i></div><span>${p.r}/${p.n}</span></div>`; }).join('');
   const weak = Object.keys(per).filter(c => per[c].r / per[c].n < 0.6).sort((a, b) => per[a].r / per[a].n - per[b].r / per[b].n).slice(0, 3).map(c => CATS[c]);
-  const miss = G.log.filter(l => !l.ok).map(l => `<div class="miss"><div class="q">${esc(l.q.q)}</div><div class="y">✘ Ditt svar: ${esc(l.chosen)}</div><div class="r">✔ Rätt svar: ${esc(l.q.opts[0])}</div><div class="e">${esc(l.q.e)}</div><div class="s">${esc(CATS[l.q.c].toUpperCase())} · KÄLLA ${esc(l.q.s)}</div></div>`).join('');
+  const miss = G.log.filter(l => !l.ok).map(l => `<div class="miss"><div class="q">${esc(l.q.q)}</div><div class="y">✘ Ditt svar: ${esc(l.chosen)}</div><div class="r">✔ Rätt svar: ${esc(l.q.opts[0])}</div><div class="e">${esc(l.q.e)}</div><div class="s">${esc(catName(L.course, l.q.c).toUpperCase())} · KÄLLA ${esc(l.q.s)}</div></div>`).join('');
   $('#v-result').innerHTML = `
     <h2>${head}</h2>
+    <div class="coursetag">KURS: ${esc(COURSES[courseOf(L)].name.toUpperCase())}</div>
     <div class="stats">
       <div><span>POÄNG</span>${L.score}</div><div><span>RÄTT AV 50</span>${L.right} (${pct}%)</div><div><span>FEL</span>${L.wrong}/${L.maxWrong}</div><div><span>TID</span>${fmtT(L.time)}</div>
       <div><span>NIVÅ</span>${DIFFS[L.diff].n}</div><div><span>MYNT ANVÄNDA</span>${L.coins}</div><div><span>LÄNGSTA SVIT</span>${L.best}</div><div><span>BESVARADE</span>${L.n}/50</div>
@@ -301,8 +316,9 @@ async function share() {
   else { m.textContent = 'Kunde inte kopiera automatiskt. Markera texten ovan och kopiera den.'; m.style.color = '#ffd23f'; const r = document.createRange(); r.selectNodeContents($('#share-pre')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
 }
 const byRank = (a, b) => b.score - a.score || b.right - a.right || a.time - b.time;
-// De n bästa per nivå, så att ett nivåfilter aldrig blir tomt för att en annan nivå fyllt listan.
-const topPerDiff = (list, n) => { const c = {}; return list.slice().sort(byRank).filter(s => (c[s.diff] = (c[s.diff] || 0) + 1) <= n); };
+// De n bästa per kurs + nivå, så att ett filter aldrig blir tomt för att en annan kurs/nivå fyllt listan.
+const topPerDiff = (list, n) => { const c = {}; return list.slice().sort(byRank).filter(s => { const k = courseOf(s) + '/' + s.diff; return (c[k] = (c[k] || 0) + 1) <= n; }); };
+const inCourse = c => s => courseOf(s) === c;
 function saveBox(L) {
   if (!L.saved) return `<input id="name" maxlength="10" placeholder="DITT NAMN" value="${esc(SET.name)}"><button class="btn yl" id="b-save">SPARA I HIGHSCORE</button>`;
   const st = { sending: ['#2de2e6', 'SKICKAR TILL ONLINE-LISTAN…'], ok: ['#3dff8b', 'SKICKAT! SYNS FÖR ALLA OM EN MINUT'], fail: ['#ff4d5e', 'KOM INTE FRAM TILL ONLINE-LISTAN' + (L.onlineErr ? ': ' + L.onlineErr.toUpperCase() : '')] }[L.online];
@@ -318,14 +334,16 @@ function saveScore() {
   hsSend(L);
   renderResult(); openScores(L.ts);
 }
-function openScores(hl) {
+function openScores(hl, course) {
+  HS.course = course || (G.last && G.last.saved && G.last.ts === hl ? G.last.course : SET.course);
   renderScores(hl); view('scores');
   if (HS_API) hsLoad().then(() => { if ($('#v-scores').classList.contains('on')) renderScores(hl); });
 }
 function renderScores(hl) {
   const me = G.last && G.last.saved && G.last.ts === hl ? G.last : null;
   const online = !!HS_API && HS.tab === 'online';
-  const byDiff = s => HS.diff === 'all' || s.diff === HS.diff, dn = HS.diff === 'all' ? '' : DIFFS[HS.diff].n;
+  const hc = COURSES[HS.course] ? HS.course : SET.course, cn = COURSES[hc].short;
+  const byDiff = s => courseOf(s) === hc && (HS.diff === 'all' || s.diff === HS.diff), dn = (HS.diff === 'all' ? '' : DIFFS[HS.diff].n + ' i ') + cn;
   let sc, msg = '';
   if (online) {
     const ids = new Set((HS.list || []).map(s => s.id));
@@ -337,9 +355,10 @@ function renderScores(hl) {
   const rows = sc.map((s, i) => `<tr class="${isMe(s) ? 'me' : ''}"><td>${i + 1}</td><td class="n">${esc(s.name)}${s.reason === 'out' ? ' <span style="color:#ff4d5e" title="Utkastad">✘</span>' : ''}${s.pending ? ' <span style="color:#2de2e6" title="Skickat, syns snart för alla">…</span>' : ''}</td><td>${s.score}</td><td>${s.right}/50</td><td>${DIFFS[s.diff] ? DIFFS[s.diff].n : '?'}</td><td>${s.coins}</td><td>${fmtT(s.time)}</td><td>${esc(s.date)}</td></tr>`).join('');
   const tabs = HS_API ? `<div class="row hs-tabs"><button class="btn sm${online ? ' yl on' : ''}" data-hs="online">ONLINE</button><button class="btn sm${online ? '' : ' yl on'}" data-hs="local">DEN HÄR DATORN</button></div>` : '';
   const filt = `<div class="row hs-tabs">` + ['all', ...Object.keys(DIFFS)].map(d => `<button class="btn sm${HS.diff === d ? ' yl on' : ''}" data-hsd="${d}">${d === 'all' ? 'ALLA NIVÅER' : DIFFS[d].n}</button>`).join('') + `</div>`;
-  const empty = (online && msg) || (dn ? `Inga resultat på ${dn} än. Bli först!` : online ? 'Inga resultat online än. Bli först på listan!' : 'Inga resultat än. Bli först på listan!');
+  const empty = (online && msg) || `Inga resultat på ${dn} än. Bli först!`;
+  const ctabs = `<div class="row hs-tabs">` + COURSE_KEYS.map(c => `<button class="btn sm${hc === c ? ' yl on' : ''}" data-hsc="${c}">${esc(COURSES[c].short)}</button>`).join('') + `</div>`;
   const note = 'MYNT = antal mynt som gick till Rickard. ✘ = utkastad av dörrvakten.' + (online ? ' … = skickat, syns snart för alla. Listan visar topp 50 från alla spelare.' : ' Bara resultat från den här webbläsaren.');
-  $('#v-scores').innerHTML = `<h2>HIGHSCORE</h2>` + tabs + filt + (sc.length ? `<table><tr><th>#</th><th>NAMN</th><th>POÄNG</th><th>RÄTT</th><th>NIVÅ</th><th>MYNT</th><th>TID</th><th>DATUM</th></tr>${rows}</table>${msg && msg !== 'LADDAR…' ? `<div class="note" style="margin-top:8px;color:#ffd23f">${msg}</div>` : ''}<div class="note" style="margin-top:8px">${note}</div>` : `<div class="empty">${empty}</div>`) +
+  $('#v-scores').innerHTML = `<h2>HIGHSCORE · ${esc(cn)}</h2><div class="coursetag">${esc(COURSES[hc].name.toUpperCase())}</div>` + ctabs + tabs + filt + (sc.length ? `<table><tr><th>#</th><th>NAMN</th><th>POÄNG</th><th>RÄTT</th><th>NIVÅ</th><th>MYNT</th><th>TID</th><th>DATUM</th></tr>${rows}</table>${msg && msg !== 'LADDAR…' ? `<div class="note" style="margin-top:8px;color:#ffd23f">${msg}</div>` : ''}<div class="note" style="margin-top:8px">${note}</div>` : `<div class="empty">${empty}</div>`) +
     `<div class="row"><button class="btn yl" id="b-again">${G.mode === 'over' ? 'SPELA IGEN' : 'STARTA SPELET'}</button>${G.mode === 'over' ? '<button class="btn" id="b-res">MITT RESULTAT</button>' : ''}<button class="btn mg" id="b-menu">MENY</button></div>`;
 }
 
@@ -348,7 +367,7 @@ function renderScores(hl) {
 // lägga till dem i scores.json på grenen "highscores". Listan hämtas från samma worker.
 // Tom adress = bara lokal highscore, som förut.
 const HS_API = 'https://natverkssakerhet-arcade-highscore.joarfogler.workers.dev';
-const HS = { list: null, state: 'idle', tab: 'online', diff: 'all' };
+const HS = { list: null, state: 'idle', tab: 'online', diff: 'all', course: SET.course };
 const hsId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 function hsLoad() {
   if (!HS_API) return Promise.resolve(null);
@@ -369,6 +388,8 @@ function hsPrune() {
 const cleanName = s => Array.from(String(s).replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]/gu, '').trim().toUpperCase()).slice(0, 10).join('').trim();
 // Resultat som sparats lokalt men aldrig kom fram (t.ex. stoppade av en äldre namnregel eller
 // för många försök från samma nätverk) skickas om en gång när online-listan har hämtats.
+// Testlägen (#t=…) skickar aldrig, utom med &post (bara för Playwright-tester som mockar workern).
+const hsTestBlock = () => /#t=/.test(location.hash) && !/[#&]post\b/.test(location.hash);
 function hsResend() {
   if (!HS_API || /#t=/.test(location.hash) || !HS.list) return;
   const have = new Set(HS.list.map(s => s.id).concat(LS.get('pending', []).map(p => p.id)));
@@ -382,7 +403,7 @@ function hsResend() {
       .catch(() => { });
   }, 2000 + i * 3000));
 }
-const hsBody = L => ({ id: L.id, name: L.name, score: L.score, right: L.right, wrong: L.wrong, diff: L.diff, coins: L.coins, time: L.time, reason: L.reason, best: L.best });
+const hsBody = L => ({ id: L.id, course: courseOf(L), name: L.name, score: L.score, right: L.right, wrong: L.wrong, diff: L.diff, coins: L.coins, time: L.time, reason: L.reason, best: L.best });
 // POST med nya försök när workern svarar 429 (många på samma nätverk sparar samtidigt).
 function hsPost(body, tries = 4) {
   return fetch(HS_API + '/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -392,7 +413,7 @@ function hsPost(body, tries = 4) {
     }));
 }
 function hsSend(L) {
-  if (!HS_API || /#t=/.test(location.hash)) return;   // testlägen skickar aldrig
+  if (!HS_API || hsTestBlock()) return;   // testlägen skickar aldrig (utom &post, se ovan)
   const body = hsBody(L);
   const show = () => { const b = $('#savebox'); if (b && G.last === L) b.innerHTML = saveBox(L); };
   L.online = 'sending'; L.onlineErr = ''; show();
@@ -416,19 +437,44 @@ function logoText(str, s, top, bot, mid) {
   const sh = P.mk(m.w, m.h); P.pxText(sh.x, str, 0, pad, '#fff', s);
   return { m, sh, w, pad };
 }
+// Kursens logga: nätverk = synthwave-sol, krypto = grön terminal med hex-regn och ett hänglås i stället för solen.
+const LOGO_PAL = {
+  natverk: { w1: ['#ffffff', '#1a7fd6', '#9ff0ff'], w2: ['#ffe7a0', '#d0206a', '#ffb347'], sky: ['#06030f', '#1d0b3a', '#5a1450'], floor: '#0a0418', horizon: '#ff3caa', grid: '45,226,230', shadow: ['#1a0630', '#4a0f5a'], sub: ['#ffd23f', '#ffe680'], subSh: '#2a0618' },
+  krypto: { w1: ['#eafff4', '#14a05a', '#9dffc8'], w2: ['#fff3b0', '#c78a00', '#ffd23f'], sky: ['#010806', '#04241a', '#0b4a3a'], floor: '#010c08', horizon: '#3dff8b', grid: '61,255,139', shadow: ['#021a10', '#0a4a2a'], sub: ['#3dff8b', '#b8ffd6'], subSh: '#021a10' }
+};
 function drawLogo(t) {
   if (!LG.c) {
     LG.c = $('#logo'); LG.x = LG.c.getContext('2d'); LG.x.imageSmoothingEnabled = false;
-    LG.t1 = logoText('NÄTVERKS', 5, '#ffffff', '#1a7fd6', '#9ff0ff'); LG.t2 = logoText('SÄKERHET', 5, '#ffe7a0', '#d0206a', '#ffb347');
     LG.stars = Array.from({ length: 50 }, () => [Math.random() * 290, Math.random() * 90, Math.random() * 6]);
+    LG.rain = Array.from({ length: 36 }, (_, i) => [i * 8 + 2, Math.random() * 110, 14 + Math.random() * 30, Math.random() * 99 | 0]);
   }
+  const course = COURSES[SET.course] ? SET.course : DEF_COURSE, P = LOGO_PAL[course] || LOGO_PAL.natverk;
+  if (LG.course !== course) {
+    const lg = COURSES[course].logo || COURSES[DEF_COURSE].logo;
+    LG.course = course; LG.sub = lg[2];
+    LG.t1 = logoText(lg[0], 5, ...P.w1); LG.t2 = logoText(lg[1], 5, ...P.w2);
+  }
+  const kr = course === 'krypto';
   const x = LG.x, W = 290, H = 168, hz = 104;
   // sky + stars
-  const sky = x.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#06030f'); sky.addColorStop(0.55, '#1d0b3a'); sky.addColorStop(1, '#5a1450');
+  const sky = x.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, P.sky[0]); sky.addColorStop(0.55, P.sky[1]); sky.addColorStop(1, P.sky[2]);
   x.fillStyle = sky; x.fillRect(0, 0, W, hz);
+  const sx = 145, sy = hz + 2, R = 50;
+  if (kr) {
+    // hex rain falling behind a big pixel padlock
+    for (const r0 of LG.rain) {
+      const y0 = ((r0[1] + t * r0[2]) % 130) - 20;
+      for (let k = 0; k < 6; k++) { const yy = Math.round(y0 - k * 6); if (yy < 0 || yy > hz - 6) continue; SPR.pxText(x, '0123456789ABCDEF'[(r0[3] + k * 7 + Math.floor(t * 3 + k)) & 15], r0[0], yy, k ? `rgba(61,255,139,${0.5 - k * 0.08})` : '#d8ffe8', 1); }
+    }
+    const L0 = ['00011111111000', '00111111111100', '01110000001110', '01100000000110', '01100000000110', '01100000000110'];
+    const B0 = ['22222222222222', '23333333333332', '23333344333332', '23333444433332', '23333444433332', '23333344333332', '23333344333332', '23333344333332', '23333333333332', '22222222222222'];
+    const lx = sx - 28, ly = hz - 64 + Math.round(Math.sin(t * 1.2) * 1);
+    L0.forEach((row, r) => { for (let c = 0; c < 14; c++) if (row[c] === '1') { x.fillStyle = r < 2 ? '#e8fff2' : '#9fd8b8'; x.fillRect(lx + c * 4, ly + r * 4, 4, 4); } });
+    B0.forEach((row, r) => { for (let c = 0; c < 14; c++) { const v = row[c]; x.fillStyle = v === '2' ? '#c78a00' : v === '3' ? (r < 4 ? '#ffd23f' : '#ffb000') : '#05140c'; x.fillRect(lx + c * 4, ly + 24 + r * 4, 4, 4); } });
+    x.fillStyle = 'rgba(255,255,255,.6)'; x.fillRect(lx + 4, ly + 28, 4, 12);
+  } else {
   for (const s0 of LG.stars) if (Math.sin(t * 2 + s0[2]) > -0.5) { x.fillStyle = s0[2] > 5 ? '#fff' : '#8a7ac0'; x.fillRect(s0[0] | 0, s0[1] | 0, 1, 1); }
   // striped synthwave sun
-  const sx = 145, sy = hz + 2, R = 50;
   for (let y = -R; y < 6; y++) {
     const yy = sy + y; if (yy >= hz) break;
     const w = Math.round(Math.sqrt(Math.max(0, R * R - y * y)));
@@ -436,16 +482,17 @@ function drawLogo(t) {
     if (gap) continue;
     const k = (y + R) / (R + 6); x.fillStyle = `rgb(${255},${Math.round(220 - k * 170)},${Math.round(90 + k * 60)})`; x.fillRect(sx - w, yy, w * 2, 1);
   }
+  }
   // perspective grid floor
-  x.fillStyle = '#0a0418'; x.fillRect(0, hz, W, H - hz);
-  x.fillStyle = '#ff3caa'; x.fillRect(0, hz, W, 1);
+  x.fillStyle = P.floor; x.fillRect(0, hz, W, H - hz);
+  x.fillStyle = P.horizon; x.fillRect(0, hz, W, 1);
   const off = (t * 0.9) % 1;
-  for (let i = 0; i < 9; i++) { const z = (i + off) / 9, y = hz + Math.round(Math.pow(z, 2.2) * (H - hz)); x.fillStyle = `rgba(45,226,230,${0.25 + z * 0.6})`; x.fillRect(0, y, W, 1); }
-  for (let i = -14; i <= 14; i++) { for (let y = hz; y < H; y += 1) { const k = (y - hz) / (H - hz), xx = Math.round(sx + i * (6 + k * 34)); if (xx >= 0 && xx < W && (y & 1)) { x.fillStyle = `rgba(45,226,230,${0.2 + k * 0.6})`; x.fillRect(xx, y, 1, 1); } } }
+  for (let i = 0; i < 9; i++) { const z = (i + off) / 9, y = hz + Math.round(Math.pow(z, 2.2) * (H - hz)); x.fillStyle = `rgba(${P.grid},${0.25 + z * 0.6})`; x.fillRect(0, y, W, 1); }
+  for (let i = -14; i <= 14; i++) { for (let y = hz; y < H; y += 1) { const k = (y - hz) / (H - hz), xx = Math.round(sx + i * (6 + k * 34)); if (xx >= 0 && xx < W && (y & 1)) { x.fillStyle = `rgba(${P.grid},${0.2 + k * 0.6})`; x.fillRect(xx, y, 1, 1); } } }
   // logo words: extruded shadow, chrome fill, moving shine
   const word = (T, y0) => {
     const x0 = (W - T.w) >> 1;
-    for (let d = 5; d >= 1; d--) { x.drawImage(tintC(T.sh, d > 3 ? '#1a0630' : '#4a0f5a'), x0 + d, y0 + d); }
+    for (let d = 5; d >= 1; d--) { x.drawImage(tintC(T.sh, d > 3 ? P.shadow[0] : P.shadow[1]), x0 + d, y0 + d); }
     x.drawImage(T.m.c, x0, y0);
     const sw = ((t * 70) % (W + 120)) - 60;
     const sh = SPR.mk(T.m.w, T.m.h); sh.x.drawImage(T.m.c, 0, 0); sh.x.globalCompositeOperation = 'source-atop'; sh.x.fillStyle = 'rgba(255,255,255,.85)';
@@ -454,28 +501,34 @@ function drawLogo(t) {
   };
   const bob = Math.round(Math.sin(t * 1.6) * 1.5);
   word(LG.t1, 1 + bob); word(LG.t2, 38 + bob);
-  // shield emblem with keyhole on both sides
+  // emblem on both sides: shield with keyhole (nätverk), key (krypto)
   for (const ex of [26, 264]) {
-    const ey = 26 + bob, S = ['0111111110', '1222222221', '1222332221', '1223333221', '1222332221', '1222332221', '0122222210', '0012222100', '0001221000', '0000110000'];
+    const ey = 26 + bob;
+    if (kr) {
+      const S = ['0011100000', '0122210000', '1200021000', '1200021000', '0122210000', '0012100000', '0012100000', '0012111000', '0012100000', '0012111000'];
+      for (let r = 0; r < 10; r++) for (let c2 = 0; c2 < 10; c2++) { const v = S[r][c2]; if (v === '0') continue; x.fillStyle = v === '1' ? '#c78a00' : '#ffd23f'; x.fillRect(ex - 9 + c2 * 3, ey + r * 3, 3, 3); }
+      continue;
+    }
+    const S = ['0111111110', '1222222221', '1222332221', '1223333221', '1222332221', '1222332221', '0122222210', '0012222100', '0001221000', '0000110000'];
     for (let r = 0; r < 10; r++) for (let c2 = 0; c2 < 10; c2++) { const v = S[r][c2]; if (v === '0') continue; x.fillStyle = v === '1' ? '#ffd23f' : v === '2' ? (r < 4 ? '#2de2e6' : '#1a7fd6') : '#0a0418'; x.fillRect(ex - 15 + c2 * 3, ey + r * 3, 3, 3); }
   }
   // subtitle
-  const sub = 'TENTA ARCADE', sw2 = SPR.pxW(sub, 2), sx2 = (W - sw2) >> 1;
-  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 2]]) SPR.pxText(x, sub, sx2 + dx, 86 + bob + dy, '#2a0618', 2);
-  SPR.pxText(x, sub, sx2, 86 + bob, (Math.floor(t * 2) & 1) ? '#ffd23f' : '#ffe680', 2);
+  const sub = LG.sub, sw2 = SPR.pxW(sub, 2), sx2 = (W - sw2) >> 1;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 2]]) SPR.pxText(x, sub, sx2 + dx, 86 + bob + dy, P.subSh, 2);
+  SPR.pxText(x, sub, sx2, 86 + bob, (Math.floor(t * 2) & 1) ? P.sub[0] : P.sub[1], 2);
 }
 const TINT = new Map();
 function tintC(sp, col) { const k = col + sp.w + 'x' + sp.h + (sp._id || (sp._id = Math.random())); if (TINT.has(k)) return TINT.get(k); const o = SPR.mk(sp.w, sp.h); o.x.drawImage(sp.c, 0, 0); o.x.globalCompositeOperation = 'source-in'; o.x.fillStyle = col; o.x.fillRect(0, 0, o.w, o.h); TINT.set(k, o.c); return o.c; }
 function titleSel(i) { const it = [...document.querySelectorAll('.titem')]; LG.sel = (i + it.length) % it.length; it.forEach((e, j) => e.classList.toggle('sel', j === LG.sel)); }
 function fillTicker() {
-  const on = HS.list && HS.list.length, sc = on ? HS.list : LS.get('scores', []);
+  const c = SET.course, mine = (HS.list || []).filter(inCourse(c)), on = mine.length > 0, sc = on ? mine.sort(byRank) : LS.get('scores', []).filter(inCourse(c)).sort(byRank);
   const parts = sc.length ? sc.slice(0, 10).map((s, i) => `${i + 1}. ${s.name} ${s.score} (${DIFFS[s.diff] ? DIFFS[s.diff].n : '?'})`) : ['INGA REKORD ÄN', 'BLI FÖRST PÅ LISTAN'];
-  $('#ticker-in').textContent = (on ? '★ HIGHSCORE ONLINE ★   ' : '★ HIGHSCORE ★   ') + parts.join('   ·   ') + '   ★ PLUGGA SMART ★   FIREWALL · IDS · IPS · NAT · ZERO TRUST · SIEM · SOAR';
+  $('#ticker-in').textContent = '★ ' + COURSES[c].short + ' ★   ' + (on ? '★ HIGHSCORE ONLINE ★   ' : '★ HIGHSCORE ★   ') + parts.join('   ·   ') + '   ★ PLUGGA SMART ★   ' + COURSES[c].ticker;
 }
 
 // ---------- tutorial (first visit, and from the menu) ----------
 const TUT = [
-  { h: 'VÄLKOMMEN TILL ARKADHALLEN', t: 'Det här är ett pluggspel inför tentan i Nätverkssäkerhet. Varje runda är <b>50 slumpade frågor</b> av 300, och du har <b>60 minuter</b>. Allt bygger på kursens faktaunderlag.', at: null },
+  { h: 'VÄLKOMMEN TILL ARKADHALLEN', t: () => 'Det här är ett pluggspel inför tentan i <b>' + esc(COURSES[SET.course].name) + '</b>. Varje runda är <b>50 slumpade frågor</b> av 300, och du har <b>60 minuter</b>. Allt bygger på kursens faktaunderlag.', at: null },
   { h: 'SVARA PÅ FRÅGORNA', t: 'Klicka på ett svar, tryck <b>1–4</b> eller <b>A–D</b>, eller flytta med <b>piltangenterna</b> och tryck <b>Enter</b>. Svaret går inte att ändra. Du får direkt rätt svar, en förklaring och vilken kursbild det kommer från.', at: 'el:#screen' },
   { h: 'MARIAMS DÖRRVAKT', t: 'Dörrvakten blir argare för varje fel, och mätaren här visar hur nära gränsen du är. Når du gränsen blir du <b>utkastad</b>: Easy 30 fel, Medium 20, Hard 10 och Extreme 3.', at: 'el:#hud-l', at2: 'w:doorman' },
   { h: 'RICKARD SÄLJER LEDTRÅDAR', t: 'Kört fast? Klicka på <b>Rickard</b> eller tryck <b>H</b>. En ledtråd kostar ett mynt. Easy har obegränsat, Medium 10, Hard 5 och Extreme 1. Rätt svar med ledtråd ger 50 poäng i stället för 100.', at: 'w:rickard' },
@@ -489,7 +542,7 @@ function closeTut() { TS.on = false; A.camFreeze = false; $('#tut').classList.re
 function showTut() {
   const st = TUT[TS.i];
   $('#tut-n').textContent = 'STEG ' + (TS.i + 1) + ' AV ' + TUT.length;
-  $('#tut-h').textContent = st.h; $('#tut-t').innerHTML = st.t;
+  $('#tut-h').textContent = st.h; $('#tut-t').innerHTML = typeof st.t === 'function' ? st.t() : st.t;
   $('#tut-prev').style.visibility = TS.i ? '' : 'hidden';
   $('#tut-next').textContent = TS.i === TUT.length - 1 ? 'KÖR IGÅNG ▶' : 'NÄSTA ▶';
   placeTut();
@@ -511,11 +564,42 @@ function placeTut() {
   box.className = (r.t + r.h / 2) > innerHeight * 0.55 ? 'top' : 'bottom';
 }
 
+// ---------- course picker (before the difficulty; also "BYT KURS" on the title) ----------
+// then = 'diff' (STARTA SPELET: vidare till nivåvalet) eller 'title' (BYT KURS: tillbaka till titeln)
+const COURSE_TXT = { natverk: 'Brandväggar, zoner & NAT, IDS/IPS, loggning, säkerhetspolicy', krypto: 'Hash, asymmetriskt, PKI, SSH, TLS, data at rest, postkvant' };
+function setCourse(c, save) {
+  if (!COURSES[c]) return;
+  const changed = A.course !== c;
+  SET.course = c; A.course = c; if (save) saveSet();
+  if (window.World && World.setCourse) World.setCourse(c);
+  if (changed) { LG.course = null; MIR.last = ''; fillTicker(); }
+  document.title = COURSES[c].share.split(' · ')[0];
+  hud();
+}
+function showCourse(then) {
+  if (G.mode === 'play') return;
+  G.mode = 'course'; G.courseThen = then || 'diff'; closeDlg(true);
+  $('#courses').innerHTML = COURSE_KEYS.map((k, i) => {
+    const ok = playable(k), n = questionsOf(k).length;
+    return `<button class="ccard ${k}${SET.course === k ? ' last' : ''}" data-course="${k}"${ok ? '' : ' disabled'}><span class="cn">${i + 1}. ${esc(COURSES[k].name.toUpperCase())}</span><span class="cd">${esc(COURSE_TXT[k] || '')}</span><span class="dk">${ok ? n + ' FRÅGOR' : 'KOMMER SNART (' + n + ' FRÅGOR)'}${SET.course === k ? ' · SENAST VALD' : ''}</span></button>`;
+  }).join('');
+  $('#course-h').textContent = then === 'title' ? 'BYT KURS' : 'VÄLJ KURS';
+  SFX.click(); view('course'); hud();
+  kbClear(); const last = document.querySelector('.ccard.last:not(:disabled)'); if (last) { KB.el = last; last.classList.add('kb'); }
+}
+function pickCourse(k) {
+  if (!playable(k)) return;
+  const then = G.courseThen; setCourse(k, true); SFX.coin();
+  if (then === 'title') return toTitle();
+  showDiff();
+}
+
 // ---------- difficulty picker (shown at the start of every round) ----------
 const DIFF_TXT = { easy: 'Obegränsat med mynt · utkastad vid 30 fel', medium: '10 mynt · utkastad vid 20 fel', hard: '5 mynt · utkastad vid 10 fel', extreme: '1 mynt · utkastad vid 3 fel' };
 function showDiff() {
   if (G.mode === 'play') return;
   G.mode = 'pick'; closeDlg(true);
+  $('#diff-course').textContent = 'KURS: ' + COURSES[SET.course].name.toUpperCase();
   $('#diffs').innerHTML = Object.keys(DIFFS).map((k, i) => `<button class="dcard ${k}${SET.diff === k ? ' last' : ''}" data-pick="${k}"><span class="dn">${i + 1}. ${DIFFS[k].n}</span><span class="dd">${DIFF_TXT[k]}</span>${SET.diff === k ? '<span class="dk">SENAST VALD</span>' : ''}</button>`).join('');
   SFX.click(); view('diff'); hud();
   kbClear(); const last = document.querySelector('.dcard.last'); if (last) { KB.el = last; last.classList.add('kb'); }
@@ -531,11 +615,11 @@ function renderSettings() {
     <div class="setrow"><span>Ljudeffekter</span><div class="opts">${tg('sound', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>CRT-effekt (scanlines)</span><div class="opts">${tg('crt', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>Kamerarörelse</span><div class="opts">${tg('cam', 'PÅ', 'AV')}</div></div>
-    <div class="setrow"><span>Nollställ</span><div class="opts"><button class="btn sm mg" data-reset="scores">HIGHSCORE</button><button class="btn sm mg" data-reset="stat">FRÅGESTATISTIK</button></div></div>
+    <div class="setrow"><span>Nollställ (${esc(COURSES[SET.course].short)})</span><div class="opts"><button class="btn sm mg" data-reset="scores">HIGHSCORE</button><button class="btn sm mg" data-reset="stat">FRÅGESTATISTIK</button></div></div>
     <div class="note">Piltangenter flyttar markeringen och Enter väljer, överallt. 1–4 eller A–D svarar direkt · H pratar med Rickard · M ljud (effekter, maskiner, prat) · N musik.</div>
     <div class="row"><button class="btn yl" id="b-menu">KLAR</button></div>`;
 }
-function toTitle() { fillTicker(); titleSel(0); G.mode = 'title'; clearInterval(timerId); A.lvl = 0; A.screenOff = false; $('#screen').classList.remove('off'); World.crowdEvent('reset', {}); view('title'); hud(); }
+function toTitle() { $('#b-course').innerHTML = '<i>▶</i>BYT KURS: ' + esc(COURSES[SET.course].short); $('#t-course').textContent = COURSES[SET.course].name.toUpperCase(); fillTicker(); titleSel(0); G.mode = 'title'; clearInterval(timerId); A.lvl = 0; A.screenOff = false; $('#screen').classList.remove('off'); World.crowdEvent('reset', {}); view('title'); hud(); }
 
 // ---------- Rickard ----------
 const R_ASK = ['Tjena. Kört fast? Jag kan viska något... för ett mynt.', 'Den där var klurig, va? Ett mynt, så får du en ledtråd.', 'Information kostar, kompis. Ett mynt.', 'Jag har stått vid den här maskinen i tjugo år. Ett mynt, så delar jag med mig.', 'Jag ser att du svettas. Ett mynt löser det.'];
@@ -562,7 +646,7 @@ function talk() {
   dlgOpen = true; $('#dlg').classList.add('on'); $('#dim').classList.add('on'); document.body.classList.add('talking');
   World.setFocus('rickard'); MUSIC.duck(true); SFX.click(); hud();
   const bye = [{ t: 'OKEJ', fn: closeDlg }];
-  if (G.mode === 'title' || G.mode === 'pick') { A.rick = 'idle'; return dlgSay('Rickard heter jag. Välj nivå och kör igång, så står jag här om du kör fast. En ledtråd kostar ett mynt.', bye); }
+  if (G.mode === 'title' || G.mode === 'pick' || G.mode === 'course') { A.rick = 'idle'; return dlgSay('Rickard heter jag. Välj kurs och nivå och kör igång, så står jag här om du kör fast. En ledtråd kostar ett mynt.', bye); }
   if (G.mode === 'over') { A.rick = 'idle'; return dlgSay(G.last && G.last.reason === 'out' ? 'Dörrvakten har kort stubin. Läs igenom dina fel och kör en runda till.' : 'Bra kämpat. Kolla igenom felen och ta en runda till, så sitter det på tentan.', bye); }
   if (G.mode !== 'play') { A.rick = 'idle'; return dlgSay('Ledtrådar säljer jag bara under en runda, kompis.', bye); }
   const q = G.qs[G.i];
@@ -772,6 +856,8 @@ function boot() {
   try { World.init(document.getElementById('scene')); }
   catch (e) { document.body.insertAdjacentHTML('beforeend', '<div id="nogl">Spelet behöver WebGL. Prova en annan webbläsare eller slå på hårdvaruacceleration.<br><small>' + esc(e.message) + '</small></div>'); return; }
   layout(); addEventListener('resize', layout);
+  if (!playable(SET.course) && playable(DEF_COURSE)) SET.course = DEF_COURSE;
+  A.course = null; setCourse(SET.course); toTitle();
   MUSIC.setVolume(SET.mvol); MUSIC.setEnabled(SET.music); AMBI.setVolume(SET.avol); AMBI.setEnabled(SET.ambi && SET.sound);
   addEventListener('mousemove', e => { if (KB.el && Math.abs(e.movementX) + Math.abs(e.movementY) > 6) kbClear(); mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; mouse.cx = e.clientX; mouse.cy = e.clientY; });
   const firstGesture = () => { audioCtx(); MUSIC.start(); AMBI.start(); removeEventListener('pointerdown', firstGesture); removeEventListener('keydown', firstGesture); };
@@ -786,14 +872,22 @@ function boot() {
     if (b.dataset.c != null) { const c = dlgChoices[+b.dataset.c]; if (c) { SFX.click(); c.fn(); } return; }
     if (b.classList.contains('ans')) return answer(+b.dataset.k);
     if (b.dataset.pick) return pickDiff(b.dataset.pick);
+    if (b.dataset.course) return pickCourse(b.dataset.course);
+    if (b.dataset.hsc) { SFX.click(); return openScores(G.last && G.last.ts, b.dataset.hsc); }
     if (b.dataset.tg) { SET[b.dataset.tg] = !SET[b.dataset.tg]; saveSet(); SFX.click(); if (b.dataset.tg === 'music') MUSIC.setEnabled(SET.music); if (b.dataset.tg === 'ambi' || b.dataset.tg === 'sound') AMBI.setEnabled(SET.ambi && SET.sound); renderSettings(); return hud(); }
     if (b.dataset.avol) { SET.avol = Math.max(0, Math.min(1, Math.round((SET.avol + 0.1 * +b.dataset.avol) * 10) / 10)); saveSet(); AMBI.setVolume(SET.avol); SFX.click(); return renderSettings(); }
     if (b.dataset.vol) { SET.mvol = Math.max(0, Math.min(1, Math.round((SET.mvol + 0.1 * +b.dataset.vol) * 10) / 10)); saveSet(); MUSIC.setVolume(SET.mvol); SFX.click(); return renderSettings(); }
     if (b.dataset.hsd) { HS.diff = b.dataset.hsd; SFX.click(); return renderScores(G.last && G.last.ts); }
     if (b.dataset.hs) { HS.tab = b.dataset.hs; SFX.click(); return openScores(G.last && G.last.ts); }
-    if (b.dataset.reset) { LS.set(b.dataset.reset, b.dataset.reset === 'scores' ? [] : {}); SFX.bad(); b.textContent = 'NOLLSTÄLLT'; b.disabled = true; return; }
+    if (b.dataset.reset) {   // bara den valda kursen
+      if (b.dataset.reset === 'scores') LS.set('scores', LS.get('scores', []).filter(s => courseOf(s) !== SET.course)); else LS.set(lsKey('stat', SET.course), {});
+      SFX.bad(); b.textContent = 'NOLLSTÄLLT'; b.disabled = true; return;
+    }
     switch (b.id) {
-      case 'b-start': case 'b-again': return showDiff();
+      case 'b-start': return showCourse('diff');
+      case 'b-again': return showDiff();
+      case 'b-course': return showCourse('title');
+      case 'b-course2': return showCourse('diff');
       case 'b-scores': case 'b-scores2': SFX.click(); return openScores(G.last && G.last.ts);
       case 'b-settings': SFX.click(); renderSettings(); return view('settings');
       case 'b-menu': SFX.click(); return toTitle();
@@ -843,6 +937,7 @@ function boot() {
       return;
     }
     if ($('#confirm').classList.contains('on')) { if (k === 'escape') $('#confirm').classList.remove('on'); return; }
+    if (G.mode === 'course') { const n = '12345'.indexOf(k); if (n >= 0 && COURSE_KEYS[n]) return pickCourse(COURSE_KEYS[n]); if (k === 'enter') return pickCourse(SET.course); if (k === 'escape') return toTitle(); return; }
     if (G.mode === 'pick') { const n = '1234'.indexOf(k); if (n >= 0) return pickDiff(Object.keys(DIFFS)[n]); if (k === 'enter') return pickDiff(SET.diff); if (k === 'escape') return toTitle(); return; }
     if (G.mode === 'title' && $('#v-title').classList.contains('on')) {
       if (k === 'arrowdown' || k === 's') { e.preventDefault(); SFX.click(); return titleSel(LG.sel + 1); }
@@ -866,7 +961,8 @@ function boot() {
   testHook();
 }
 
-// test hook: file.html#t=play | wrongN | rightN | rick | pay | save | result | outs | scores | settings | visitor | cameo  (&diff=extreme)
+// test hook: file.html#t=play | wrongN | rightN | rick | pay | save | result | outs | scores | settings | visitor | cameo | course | diff
+//   (&diff=extreme &course=krypto; &post = får skicka till highscore-workern, bara för tester som mockar den)
 const ERRS = [];
 window.addEventListener('error', e => ERRS.push(String(e.message || e)));
 function testHook() {
@@ -878,7 +974,10 @@ function testHook() {
   const m = /#t=([a-z]+)(\d*)/.exec(location.hash); if (!m) return;
   const was = SET.sound; SET.sound = false; const n = +m[2] || 0;
   const d = /diff=([a-z]+)/.exec(location.hash); if (d && DIFFS[d[1]]) SET.diff = d[1];
+  const co = /course=([a-z]+)/.exec(location.hash); if (co && COURSES[co[1]]) setCourse(co[1]);   // &course=krypto (sparas inte)
   const run = () => {
+    if (m[1] === 'course') return showCourse('diff');
+    if (m[1] === 'diff') return showDiff();
     if (!['title', 'scores', 'settings', 'tut'].includes(m[1])) startGame(/cameo|crowd/.test(m[1]) ? { volt: true, pelle: true } : null);
     const wrong = (N) => { for (let i = 0; i < N; i++) { answer((G.order.indexOf(0) + 1) % 4); if (G.mode === 'play' && i < N - 1) next(); } };
     const right = (N) => { for (let i = 0; i < N; i++) { answer(G.order.indexOf(0)); if (i < N - 1) next(); } };

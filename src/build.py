@@ -5,16 +5,35 @@ Kräver node_modules (npm install i src/) för three.js + esbuild.
 Musiken är en spellista: alla src/music/*.mp3 (blandas i spelet). Lägg till/ta bort filer och bygg om.
 En fil som heter NN.chanceX.mp3 är bara med i X % av varven genom spellistan (sällsynt låt).
 """
-import base64, glob, os, re, subprocess, sys
+import base64, glob, json, os, re, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 rd = lambda p: open(os.path.join(here, p), encoding="utf8").read()
 b64 = lambda p: base64.b64encode(open(os.path.join(here, p), "rb").read()).decode()
 
-qs = "\n".join(rd(os.path.basename(f)) for f in sorted(glob.glob(os.path.join(here, "q[0-9]*.js"))))
-n = len(re.findall(r"^Q\(", qs, re.M))
-if n != 300:
-    sys.exit(f"Förväntade 300 frågor, hittade {n}")
+# Kurserna: src/kurser/kurser.json (namn + kategorier) och frågorna i src/kurser/<kurs>/q*.js.
+# Varje kurs måste ha exakt 300 frågor. Under utveckling (frågorna skrivs fortfarande) kan
+# ARCADE_DEV=1 python3 build.py   släppa igenom färre; spelet låser då kurser med under 50 frågor.
+DEV = os.environ.get("ARCADE_DEV") == "1" or "--dev" in sys.argv[1:]
+NEED = 300
+courses = json.loads(rd("kurser/kurser.json"))
+qs, counts, problems = [], {}, []
+for key, meta in courses.items():
+    files = sorted(glob.glob(os.path.join(here, "kurser", key, "q[0-9]*.js")))
+    src = "\n".join(rd(os.path.relpath(f, here)) for f in files)
+    lines = re.findall(r"^Q\(.*$", src, re.M)
+    counts[key] = len(lines)
+    cats = [m.group(1) if m else "?" for m in (re.match(r'^Q\("([^"]*)"', l) for l in lines)]
+    bad = sorted(set(c for c in cats if c not in meta["cats"]))
+    if bad: problems.append(f"{key}: okända kategorier {', '.join(bad)}")
+    if len(lines) != NEED: problems.append(f"{key}: förväntade {NEED} frågor, hittade {len(lines)}")
+    qs.append(f"QCOURSE({json.dumps(key)});\n{src}")
+qs = "\n".join(qs)
+hard = [p for p in problems if "kategorier" in p]
+if hard or (problems and not DEV):
+    sys.exit("\n".join(problems) + ("" if DEV else "\n(ARCADE_DEV=1 tillåter färre frågor under utveckling)"))
+for p in problems: print("VARNING (dev):", p)
+n = sum(counts.values())
 
 esb = os.path.join(here, "node_modules", ".bin", "esbuild")
 bundle = subprocess.run([esb, os.path.join(here, "scene3d.js"), "--bundle", "--format=iife", "--minify", "--target=es2020", "--log-level=warning"],
@@ -31,10 +50,10 @@ music = "".join(f'<script type="text/plain" class="music-b64" data-chance="{chan
 html = rd("template.html")
 for key, val in (("__PS2P__", b64("fonts/ps2p.woff2")), ("__VT323__", b64("fonts/vt323.woff2")), ("__MUSIC__", music),
                  ("/*__BUNDLE__*/", safe(bundle)), ("/*__SPRITES__*/", safe(rd("sprites.js"))), ("/*__AUDIO__*/", safe(rd("audio.js"))),
-                 ("/*__GAME__*/", safe(rd("game.js"))), ("/*__QUESTIONS__*/", safe(qs))):
+                 ("/*__COURSES__*/", "const COURSES = " + json.dumps(courses, ensure_ascii=False) + ";"), ("/*__GAME__*/", safe(rd("game.js"))), ("/*__QUESTIONS__*/", safe(qs))):
     assert key in html, key
     html = html.replace(key, val, 1)
 out = os.path.join(here, "..", "index.html")                      # GitHub Pages
 open(out, "w", encoding="utf8").write(html)
 open(os.path.join(here, "..", "Natverkssakerhet-Arcade.html"), "w", encoding="utf8").write(html)   # local copy (git-ignored)
-print(f"OK: {n} frågor, 3D-bundle {len(bundle)//1024} kB, musik {len(songs)} låtar {len(music)//1024} kB, totalt {len(html)//1024} kB -> {os.path.normpath(out)}")
+print(f"OK: {n} frågor (" + ", ".join(f"{k} {v}" for k, v in counts.items()) + f"), 3D-bundle {len(bundle)//1024} kB, musik {len(songs)} låtar {len(music)//1024} kB, totalt {len(html)//1024} kB -> {os.path.normpath(out)}")

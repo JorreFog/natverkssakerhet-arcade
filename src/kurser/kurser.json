@@ -1,0 +1,50 @@
+{
+  "natverk": {
+    "name": "Nätverkssäkerhet",
+    "short": "NÄTVERK",
+    "machine": "NÄTVERKSSÄKERHET",
+    "ticker": "FIREWALL · IDS · IPS · NAT · ZERO TRUST · SIEM · SOAR",
+    "cats": {
+      "N": "Nätverksgrunder",
+      "H": "Hotbild",
+      "A": "Säkerhetsarkitektur",
+      "F": "Firewalls",
+      "Z": "Zoner, regler & NAT",
+      "P": "Säkerhetspolicy",
+      "B": "Hostbrandväggar",
+      "L": "Loggning & hardening",
+      "D": "IDS",
+      "I": "IPS",
+      "T": "Integration & trender"
+    },
+    "share": "Nätverkssäkerhet Arcade",
+    "logo": [
+      "NÄTVERKS",
+      "SÄKERHET",
+      "TENTA ARCADE"
+    ]
+  },
+  "krypto": {
+    "name": "Datasäkerhet och kryptering",
+    "short": "KRYPTO",
+    "machine": "KRYPTO ARCADE",
+    "ticker": "AES · SHA-256 · RSA · PKI · SSH · TLS 1.3 · LUKS · ML-KEM",
+    "cats": {
+      "K": "Kryptografins grunder",
+      "H": "Hash & integritet",
+      "A": "Asymmetrisk kryptering",
+      "P": "PKI & hybrid",
+      "S": "SSH",
+      "U": "Automation & kontrollscript",
+      "T": "TLS & data in transit",
+      "R": "Data at rest",
+      "Q": "Postkvant & kryptoagilitet"
+    },
+    "share": "Krypto Arcade · Datasäkerhet och kryptering",
+    "logo": [
+      "KRYPTO",
+      "ARCADE",
+      "DATASÄKERHET"
+    ]
+  }
+}

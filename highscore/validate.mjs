@@ -8,6 +8,10 @@
 // hand ur scores.json på grenen "highscores".
 
 export const TOTAL = 50, TIME_S = 3600, KEEP_PER_DIFF = 100;
+// Kurserna i spelet (src/kurser/kurser.json). Varje kurs har en egen lista per nivå.
+// Gamla resultat (från innan det fanns flera kurser) saknar fältet och räknas som 'natverk'.
+export const COURSES = ['natverk', 'krypto'], DEFAULT_COURSE = 'natverk';
+export const courseOf = s => (s && s.course != null ? s.course : DEFAULT_COURSE);
 export const DIFFS = {
   easy: { coins: Infinity, maxWrong: 30 },
   medium: { coins: 10, maxWrong: 20 },
@@ -35,7 +39,7 @@ export function validate(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'inget resultat' };
   const name = typeof raw.name === 'string' ? raw.name.trim().toUpperCase() : '';
   const e = {
-    id: raw.id, name, diff: raw.diff, reason: raw.reason,
+    id: raw.id, course: courseOf(raw), name, diff: raw.diff, reason: raw.reason,
     score: int(raw.score), right: int(raw.right), wrong: int(raw.wrong),
     coins: int(raw.coins), time: int(raw.time), best: int(raw.best)
   };
@@ -44,6 +48,7 @@ export function validate(raw) {
   const checks = [
     [typeof e.id === 'string' && ID_RE.test(e.id), 'ogiltigt id'],
     [NAME_RE.test(name), 'ogiltigt namn'],
+    [typeof e.course === 'string' && COURSES.includes(e.course), 'okänd kurs'],
     [!!D && Object.hasOwn(DIFFS, e.diff), 'okänd nivå'],
     [REASONS.includes(e.reason), 'okänt slut'],
     [[e.score, e.right, e.wrong, e.coins, e.time, e.best].every(v => v >= 0), 'saknade eller negativa värden'],
@@ -63,3 +68,13 @@ export function validate(raw) {
 
 // Samma ordning som i spelet: poäng, sedan flest rätt, sedan snabbast.
 export const byRank = (a, b) => b.score - a.score || b.right - a.right || a.time - b.time || a.ts - b.ts;
+
+// Sorterar och behåller de keep bästa per kurs + nivå. Poster utan course hör till 'natverk'
+// (de skrivs inte om, så scores.json ser likadan ut för gamla resultat).
+export function keepBest(list, keep = KEEP_PER_DIFF) {
+  const count = {};
+  return list.slice().sort(byRank).filter(s => {
+    const k = courseOf(s) + '/' + s.diff;
+    return (count[k] = (count[k] || 0) + 1) <= keep;
+  });
+}

@@ -19,6 +19,9 @@ Spelet ──POST /scores──▶ Cloudflare Worker ──repository_dispatch�
 - **Kontrollen finns på ett ställe**, `highscore/validate.mjs`, och körs både i workern
   och i GitHub Action. Den stoppar omöjliga resultat: fler än 50 rätt, högre poäng än
   vad antalet rätt kan ge, fler fel eller mynt än nivån tillåter, konstiga namn.
+- **En lista per kurs.** Varje resultat har fältet `course` (`natverk` eller `krypto`), och
+  `scores.json` behåller de 100 bästa per kurs och nivå. Gamla poster utan `course` räknas
+  som `natverk` och skrivs inte om. Spelet filtrerar listan på den kurs man valt.
 - **Fusk inom reglerna går inte att stoppa.** Spelet körs i webbläsaren, så den som vill
   kan skicka ett påhittat men möjligt resultat. Ta bort sådana för hand (se nedan).
 

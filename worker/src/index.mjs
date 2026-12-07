@@ -1,4 +1,4 @@
-// Highscore-worker för Nätverkssäkerhet Arcade.
+// Highscore-worker för Nätverkssäkerhet Arcade (båda kurserna: resultatet har fältet course).
 //
 //   GET  /scores   listan (scores.json på grenen "highscores"), cachad ~15 s
 //   POST /scores   ett nytt resultat; kontrolleras och skickas vidare till GitHub
@@ -48,6 +48,8 @@ export default {
     try { raw = JSON.parse(body); } catch { return json({ error: 'inte JSON' }, 400); }
     const v = validate(raw);
     if (!v.ok) return json({ error: v.error }, 400);
+    // v.entry har med course ('natverk' | 'krypto'; saknas det blir det 'natverk'), så Action kan
+    // hålla en lista per kurs. Skicka alltid v.entry vidare, aldrig raw.
 
     const r = await github(env, `/repos/${env.REPO}/dispatches`, {
       method: 'POST',
