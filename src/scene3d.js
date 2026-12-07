@@ -1181,7 +1181,8 @@ function nightPost() {
 }
 // texts come from game.js ({ t, name }); the player's name (if saved locally) is weighted up
 function nightText(not) {
-  const list = N.texts.filter(x => x.t !== not); if (!list.length) return '03:00';
+  const used = new Set(N.dec.filter(d => d.kind === 'text' && d.m.visible).map(d => d.text)); used.add(not);
+  let list = N.texts.filter(x => !used.has(x.t)); if (!list.length) list = N.texts.filter(x => x.t !== not); if (!list.length) return '03:00';
   const named = list.filter(x => x.name);
   return (named.length && NRAND() < 0.45 ? pick(named) : pick(list)).t;
 }
@@ -1344,12 +1345,22 @@ function frameNight(t, dt) {
   // ---- marquees on the other machines get garbled one by one
   if (t - (N.lastMarq || 0) > 0.6 && L.bgCabs) { N.lastMarq = t; garbleMarquee(pick(L.bgCabs)); }
 }
+// decals: above the machines on the back wall, at eye height and up on the side walls; never on top of each other
+function decalSlot(kinds) {
+  const sl = nightSlot(kinds);
+  if (sl.ry === 0) sl.p.y = 2.15 + NRAND() * 1.1; else sl.p.y = 1.3 + NRAND() * 1.7;
+  return sl;
+}
 function placeDecal(d, kinds, unseen) {
-  for (let tries = 0; tries < 12; tries++) {
-    const sl = nightSlot(kinds);
+  const gap = d.kind === 'text' ? 2.2 : 0.7; let ok = false;
+  for (let tries = 0; tries < 24; tries++) {
+    const sl = decalSlot(kinds);
+    if (N.dec.some(o => o !== d && o.placed && o.m.position.distanceTo(sl.p) < (o.kind === 'text' || d.kind === 'text' ? 2.2 : gap))) continue;
     d.m.position.copy(sl.p).addScaledVector(V3(Math.sin(sl.ry), 0, Math.cos(sl.ry)), 0.025); d.m.rotation.set(0, sl.ry, (NRAND() - 0.5) * (d.kind === 'hand' ? 1.2 : 0.18));
+    ok = true;
     if (!unseen || !N.fr || !inView(d.m.position)) break;
   }
+  if (!ok) { d.hidden = 1; d.m.position.set(0, -50, 0); return; }
   if (d.kind === 'text') { d.text = nightText(d.text); scrawl(d.c, d.text, d.id * 77 + ((clock.t * 1000) | 0)); d.t.needsUpdate = true; }
 }
 

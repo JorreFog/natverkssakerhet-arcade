@@ -887,7 +887,7 @@ function drawMirror(force) {
     const txt = v.innerText.replace(h2 ? h2.textContent : '', '').split('\n').map(s => s.trim()).filter(Boolean);
     for (const t of txt) { for (const l of wrapText(x, t, 820)) { if (y > 570) break; x.fillText(l, 22, y); y += 30; } }
   }
-  if (NIGHT.on) { x.globalCompositeOperation = 'multiply'; x.fillStyle = '#b8484a'; x.fillRect(0, 0, 870, 600); x.globalCompositeOperation = 'source-over'; }
+  if (NIGHT.on) { x.globalCompositeOperation = 'multiply'; x.fillStyle = '#c85a5c'; x.fillRect(0, 0, 870, 600); x.globalCompositeOperation = 'source-over'; }
   World.mirrorDirty();
 }
 
