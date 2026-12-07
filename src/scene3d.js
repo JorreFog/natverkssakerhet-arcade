@@ -302,6 +302,7 @@ function makeScreens() {
 function drawScreens(t) {
   const P = SPR();
   for (const s of SCREENS) {
+    if (N.on && N.k > 0.8) { nightScreen(s, t); continue; }
     const x = s.c.x, f = Math.floor(t * 10);
     x.fillStyle = '#04060f'; x.fillRect(0, 0, 64, 48);
     if (s.kind === 0) {  // space shooter
@@ -362,6 +363,7 @@ function makeCabinet(o) {
   // marquee
   const mc = o.marquee || marqueeCanvas(o.title || 'ARCADE', hue), mt = o.marqueeTex || tex(mc, { clamp: true, nomip: true });
   const marq = std({ map: mt, emissiveMap: mt, emissive: 0xffffff, emissiveIntensity: o.player ? (K ? 1.6 : 2.6) : 1.8, roughness: 0.4 });
+  marq.userData.nightMul = o.player ? 0.2 : 0.3;
   const segs = [];
   for (let i = 2; i < PR.length - 1; i++) {
     let mat = dark;
@@ -381,6 +383,7 @@ function makeCabinet(o) {
   const mid = V3(0, (ya + yb) / 2, (za + zb) / 2);
   const sw = w - 0.1, sh = o.player ? 0.62 / 1.45 : len - 0.1;
   const scrMat = o.player ? std({ color: 0x05070d, roughness: 0.75, metalness: 0, emissive: 0x0a1630, emissiveIntensity: 1, envMapIntensity: 0.2 }) : std({ map: o.screen.t, emissiveMap: o.screen.t, emissive: 0xffffff, emissiveIntensity: 1.5, roughness: 0.2 });
+  scrMat.userData.nightMul = o.player ? 1 : 0.85;   // night: the other machines' screens keep glowing (noise, sigils)
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(o.player ? 0.62 : sw, sh), scrMat);
   scr.position.copy(mid).addScaledVector(n, 0.004);
   scr.lookAt(scr.position.clone().add(n));
@@ -435,7 +438,7 @@ function makeCabinet(o) {
     // green glow from the marquee onto the floor and the player
     const glow = new THREE.PointLight(0x5f9f95, 0.25, 2.2, 2); glow.position.set(0, wy, PR[3][0] + 0.35); grp.add(glow); extra.glow = glow;
   }
-  grp.userData = Object.assign({ buttons, joy, scr, n, mid, marq, sh, len }, extra);
+  grp.userData = Object.assign({ buttons, joy, scr, n, mid, marq, sh, len, marqC: mc, marqT: mt, title: o.title, hue }, extra);
   return grp;
 }
 
@@ -537,7 +540,7 @@ function buildHall() {
   let k = 0;
   const cab = (x, z, ry, view) => {
     const c = makeCabinet({ title: titles[k % titles.length], hue: (k * 47 + 200) % 360, seed: k + 2, screen: SCREENS[k % SCREENS.length], w: 0.7 });
-    c.position.set(x, 0, z); c.rotation.y = ry; c.scale.setScalar(0.98); s.add(c);
+    c.position.set(x, 0, z); c.rotation.y = ry; c.scale.setScalar(0.98); s.add(c); (L.bgCabs = L.bgCabs || []).push(c);
     const fwd = V3(Math.sin(ry), 0, Math.cos(ry));
     SPOTS.play.push({ x: x + fwd.x * 0.85, z: z + fwd.z * 0.85, view, flip: false, cab: c, busy: null });
     AUD.srcs.push({ kind: 'cab', seed: k, x: x + fwd.x * 0.3, y: 1.15, z: z + fwd.z * 0.3, dx: fwd.x, dz: fwd.z, spot: SPOTS.play[SPOTS.play.length - 1] });
@@ -560,6 +563,7 @@ function buildHall() {
     table.position.set(0, 0.95, 0); table.rotation.x = 0.1; g.add(table); table.castShadow = table.receiveShadow = true;
     const bb = box(0.66, 0.6, 0.15, std({ color: `hsl(${hue},50%,20%)` })); bb.position.set(0, 1.45, -0.62); g.add(bb); bb.castShadow = true;
     const art = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.48), std({ map: SCREENS[4].t, emissiveMap: SCREENS[(hue >> 4) % 4].t, emissive: 0xffffff, emissiveIntensity: 1.4 }));
+    art.material.userData.nightMul = 0.7;
     art.position.set(0, 1.47, -0.54); g.add(art);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), std({ color: 0xffffff, metalness: 1, roughness: 0.1, emissive: 0x666666 }));
     g.add(ball); ANIM.push(t => { const u = t * 0.9 + hue; ball.position.set(Math.sin(u * 2.1) * 0.22, 1.05 + Math.cos(u * 1.3) * 0.04, Math.cos(u * 1.3) * 0.45); });
@@ -645,7 +649,7 @@ function buildHall() {
     L.scrLight.position.copy(c.userData.mid).addScaledVector(c.userData.n, 0.55).add(V3(0, -0.25, 0)); s.add(L.scrLight);
     OBST.push([-0.55, -0.7, 0.6, 1.2]);
     const nb = makeCabinet({ title: 'ROOT QUEST', hue: 150, seed: 31, screen: SCREENS[2], w: 0.7 });
-    nb.position.set(1.3, 0, -2.45); nb.rotation.y = -0.28; s.add(nb);
+    nb.position.set(1.3, 0, -2.45); nb.rotation.y = -0.28; s.add(nb); L.bgCabs.push(nb);
     AUD.srcs.push({ kind: 'cab', seed: 31, x: 1.3 - Math.sin(0.28) * 0.3, y: 1.15, z: -2.45 + Math.cos(0.28) * 0.3, dx: -Math.sin(0.28), dz: Math.cos(0.28), spot: null });
     OBST.push([0.85, -3.1, 2.5, -1.7]);
   }
@@ -695,6 +699,7 @@ function spriteMesh(canvasObj, wM, hM, footPad) {
   t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
   const mat = std({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.14 });
   const g = new THREE.PlaneGeometry(wM, hM); g.translate(0, hM / 2 - (footPad || 0), 0);
+  mat.userData.nightMul = 1.6;   // night: faces stay faintly visible in the dark
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = false;
   m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.5 });
   m.userData.tex = t; m.userData.sc = canvasObj; return m;
@@ -704,7 +709,8 @@ const live = () => C.npcs.filter(n => !n.custom || n.active);
 W.setCameos = (o) => {
   for (const n of C.npcs) if (n.custom) {
     const on = !!o[n.custom];
-    if (on && !n.active) { const h = SPOTS.hang[(n.id * 3) % SPOTS.hang.length]; n.x = h.x + 0.3; n.z = h.z + 0.2; n.state = 'idle'; n.timer = 0.5; }
+    if (on && !n.active) { const h = SPOTS.hang[(n.id * 3) % SPOTS.hang.length]; n.x = h.x + 0.3; n.z = h.z + 0.2; n.state = 'idle'; n.timer = 0.5; const ns = W.nightSpotFor(n); if (ns) { n.nightSpot = ns; n.x = ns.x; n.z = ns.z; arrive(n, 'stare'); } }
+    if (!on && n.nightSpot) { n.nightSpot.busy = null; n.nightSpot = null; }
     if (!on) release(n);
     n.active = on; n.m.visible = on;
   }
@@ -737,6 +743,7 @@ function buildCharacters(s) {
   for (let i = 0; i < 6; i++) { const ls = P.mk(64, 16), t = tex(ls, { clamp: true, nomip: true }), m = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.16), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, alphaTest: 0.1 })); m.visible = false; s.add(m); C.labels.push({ s: ls, t, m, t0: -9, npc: null }); }
 }
 function popLabel(npc, text, col) {
+  if (N.on) return;
   const L0 = C.labels.reduce((a, b) => (a.t0 < b.t0 ? a : b));
   SPR().label(L0.s, text, col); L0.t.needsUpdate = true; L0.t0 = clock.t; L0.npc = npc; L0.m.visible = true;
 }
@@ -784,6 +791,7 @@ function arrive(npc, what) {
   npc.path = [];
   if (what === 'play') { npc.state = 'play'; npc.timer = 9 + Math.random() * 18; }
   else if (what === 'hang') { npc.state = 'hang'; npc.timer = 4 + Math.random() * 7; }
+  else if (what === 'stare') { npc.state = 'stare'; npc.timer = 1e9; npc.view = 'front'; npc.act = 'idle'; npc.emote = null; }
   else if (what === 'gather') { npc.state = 'watchP'; npc.timer = 1e9; npc.gathered = true; npc.react = { act: 'clap', until: clock.t + 1.6 }; if (Math.random() < 0.6) popLabel(npc, ['WOW!', 'KOLLA!', 'SNYGGT!'][npc.id % 3], '#ffd23f'); }
 }
 function emote(npc, e, dur) { npc.emote = e; npc.emoteT = clock.t + (dur || 2); }
@@ -792,6 +800,7 @@ function emote(npc, e, dur) { npc.emote = e; npc.emoteT = clock.t + (dur || 2); 
 let crowdMood = { lastLaugh: -9, lastCheer: -9 };
 W.crowdEvent = (kind, info) => {
   const t = clock.t, npcs = live(), sfx = window.SFX;
+  if (N.on) return;   // 03:00-04:00: nobody cheers or laughs
   if (kind === 'reset') { for (const n of npcs) { if (n.gathered || n.state === 'look' || n.state === 'laugh') routine(n); n.react = null; } return; }
   if (kind === 'right') {
     const st = info.streak;
@@ -848,7 +857,7 @@ W.crowdEvent = (kind, info) => {
 
 // ---------- small talk: nearby people take turns talking (audio.js gives them voices) ----------
 const TALK = { convs: [], nextTry: 0, seq: 0 };
-const canTalk = n => (!n.custom || n.active) && (n.state === 'hang' || n.state === 'idle' || n.state === 'watchP' || n.state === 'play');
+const canTalk = n => !N.on && (!n.custom || n.active) && (n.state === 'hang' || n.state === 'idle' || n.state === 'watchP' || n.state === 'play');
 function updateTalk(t) {
   const npcs = C.npcs.filter(n => !n.custom || n.active);
   // end conversations that broke up
@@ -893,6 +902,7 @@ W.audioScene = () => {
 
 function updateNPC(n, t, dt, camPos) {
   // timed reactions
+  if (N.on && n.state !== 'walk' && n.state !== 'stare' && n.nightSpot) { n.path = planPath(n, n.nightSpot.x, n.nightSpot.z); n.state = 'walk'; n.then = 'stare'; }
   if (n.leaveAt && t > n.leaveAt) { n.leaveAt = 0; n.gathered = false; n.react = null; routine(n); }
   switch (n.state) {
     case 'walk': {
@@ -900,7 +910,7 @@ function updateNPC(n, t, dt, camPos) {
       if (!p) { arrive(n, n.then); break; }
       const dx = p[0] - n.x, dz = p[1] - n.z, d = Math.hypot(dx, dz);
       if (d < 0.05) { n.path.shift(); if (!n.path.length) arrive(n, n.then); break; }
-      const sp = n.speed * (n.then === 'gather' ? 1.5 : 1);
+      const sp = n.speed * (n.then === 'gather' ? 1.5 : n.then === 'stare' ? 1.25 : 1);
       n.x += dx / d * Math.min(d, sp * dt); n.z += dz / d * Math.min(d, sp * dt); n.walkPh += dt * sp * 2.6;
       n.view = Math.abs(dx) > Math.abs(dz) * 0.7 ? 'side' : dz > 0 ? 'front' : 'back'; n.flip = dx < 0; n.act = 'walk';
       break;
@@ -913,6 +923,7 @@ function updateNPC(n, t, dt, camPos) {
     case 'notice': n.view = 'front'; n.act = 'look'; if ((n.timer -= dt) < 0 && n.pending) { const sp = n.pending; n.pending = null; goTo(n, sp, 'gather'); } break;
     case 'look': n.view = 'front'; n.act = 'look'; if ((n.timer -= dt) < 0) { n.state = 'idle'; n.timer = 0.4; } break;
     case 'laugh': n.view = 'front'; n.act = (Math.floor(t * 0.8 + n.id) & 1) ? 'laugh' : 'point'; n.flip = n.x > 0; if ((n.timer -= dt) < 0) { emote(n, 'dots', 1); routine(n); } break;
+    case 'stare': n.view = 'front'; n.act = 'idle'; n.flip = false; n.emote = null; break;
     case 'watchP': n.view = 'front'; n.act = n.react && t < n.react.until ? n.react.act : (Math.sin(t * 0.7 + n.id) > 0.3 ? 'hips' : 'idle'); break;
   }
   if (n.conv && (n.state === 'hang' || n.state === 'idle')) {
@@ -929,7 +940,7 @@ function updateNPC(n, t, dt, camPos) {
   const f = Math.floor(t * 12);
   if (f !== n.lastDraw) {
     n.lastDraw = f;
-    const pose = { view: n.view, act: n.act, t: t + n.id * 0.37, frame: Math.floor(n.walkPh * 2), flip: n.flip, emote: t < n.emoteT ? n.emote : null };
+    const pose = { view: n.view, act: n.act, t: t + n.id * 0.37, frame: Math.floor(n.walkPh * 2), flip: n.flip, emote: t < n.emoteT && !N.on ? n.emote : null };
     if (n.custom === 'pelle') {
       const j = t - (n.jumpAt || -9); pose.jump = j >= 0 && j < 0.6 ? Math.sin(j / 0.6 * Math.PI) : 0; pose.coin = j > 0.25 && j < 1.0 ? (j - 0.25) / 0.75 : 0;
       if (pose.coin > 0 && j < 0.35 && !n.bumped) { n.bumped = true; }
@@ -947,7 +958,7 @@ function buildVisitor(s) {
   VIS.s = SPR().mk(48, 100); VIS.m = spriteMesh(VIS.s, 48 * 0.0185 * h, 100 * 0.0185 * h, 3 * 0.0185 * h); VIS.m.visible = false; s.add(VIS.m);
 }
 W.startVisitor = () => {
-  if (VIS.on || cur !== hall) return false;
+  if (VIS.on || cur !== hall || N.on) return false;
   Object.assign(VIS, { on: true, x: -4.4, z: -9.35, phase: 'in', say: null, walkPh: 0, view: 'front', act: 'walk', flip: false, t0: clock.t, last: -1 });
   VIS.path = planPath(VIS, -1.85, -2.35); VIS.m.visible = true; return true;
 };
@@ -998,6 +1009,8 @@ function updateVisitor(t, dt) {
     }
   }
   else if (VIS.phase === 'out') { if (walk()) { VIS.on = false; VIS.m.visible = false; return; } }
+  else if (VIS.phase === 'nightgo') { VIS.say = null; if (walk()) VIS.phase = 'nightstare'; }
+  else if (VIS.phase === 'nightstare') { VIS.say = null; VIS.view = 'front'; VIS.act = 'idle'; VIS.flip = false; }
   VIS.m.position.set(VIS.x, 0, VIS.z);
   if (VIS.phase === 'dance') {
     const u = clamp((t - VIS.lastBeat) / (VIS.period || 0.46), 0, 1);
@@ -1007,7 +1020,337 @@ function updateVisitor(t, dt) {
   VIS.m.rotation.y = Math.atan2(camera.position.x - VIS.x, camera.position.z - VIS.z);
   VIS.m.scale.x = VIS.view === 'side' && VIS.flip ? -1 : 1;
   const f = Math.floor(t * 12);
-  if (f !== VIS.last) { VIS.last = f; SPR().drawPerson(VIS.s, SPR().VISITOR, { view: VIS.view, act: VIS.act, t, frame: Math.floor(VIS.walkPh * 2), flip: VIS.flip, emote: VIS.phase === 'dance' ? VIS.emote : null }); VIS.m.userData.tex.needsUpdate = true; }
+  if (f !== VIS.last) { VIS.last = f; SPR().drawPerson(VIS.s, SPR().VISITOR, { view: VIS.view, act: VIS.act, t, frame: Math.floor(VIS.walkPh * 2), flip: VIS.flip, emote: VIS.phase === 'dance' && !N.on ? VIS.emote : null }); VIS.m.userData.tex.needsUpdate = true; }
+}
+
+// ============================================================
+//  03:00-04:00 SWEDISH TIME: "KLOCKAN TRE" (game.js decides when and calls W.setNight)
+//  The lights die, everybody with a face gathers around the player and stares, and the hall turns into a
+//  nightmare: invented sigils that burn up and fade, scratched texts and hand prints that change while you
+//  look away, red eyes in the dark, noise and faces on the other machines, garbled marquees, mist on the
+//  floor, shadows walking along the back wall and a fluorescent tube flickering far away. 04:00: all gone.
+//  Cheap on purpose: ~45 small meshes sharing 4 textures, a few canvas redraws a second, two extra lights.
+// ============================================================
+const N = { on: false, k: 0, spr: 0, flick: null, texts: [], name: '', built: false, glitch: 0, nextGlitch: 0, sig: [], dec: [], eyes: [], shades: [], fog: [], ringBusy: new Map() };
+// where everybody stands at night: two beside the cabinet in view, the rest around and behind the player
+const RING = [[-1.3, -0.55], [1.35, -0.5], [-1.45, -0.95], [1.5, -0.85], [-1.95, -0.3], [1.95, -0.2], [-1.3, 0.5], [1.3, 0.55], [-0.95, 1.85], [0.95, 1.9],
+  [-0.3, 2.15], [0.35, 2.2], [-1.65, 1.3], [1.65, 1.35], [-2.3, 0.6], [2.3, 0.7], [-2.1, -1.2], [2.2, -1.1]].map(([x, z]) => ({ x, z, busy: null }));
+const N_DM = V3(-0.74, 0, -0.5), N_RK = V3(0.92, 0, -0.42);   // the doorman and Rickard, right next to the screen
+const NRAND = Math.random;
+const pick = a => a[NRAND() * a.length | 0];
+// ---- invented glyphs (no real-world religious or hate symbols): a broken ring, an off-centre spine with hooks, dots and ticks
+function sigilAtlas() {
+  const n = 8, S = 32, c = cv(S * n, S), x = c.x;
+  for (let k = 0; k < n; k++) {
+    const r = rng(k * 97 + 13), ox = k * S, P = (px, py, w, h, col) => { x.fillStyle = col; x.fillRect(ox + Math.round(px), Math.round(py), w || 2, h || 2); };
+    const dot = (px, py) => { P(px - 1, py - 1, 4, 4, '#5a5a5a'); P(px, py, 2, 2, '#fff'); };
+    // broken ring with 1-3 gaps
+    const R0 = 11 + (r() * 3 | 0), gaps = 1 + (r() * 3 | 0), g0 = r() * 6.28;
+    for (let a = 0; a < 6.28; a += 0.09) { let gap = false; for (let g = 0; g < gaps; g++) { const ga = g0 + g * 6.28 / gaps; if (Math.abs(((a - ga + 9.42) % 6.28) - 3.14) < 0.32) gap = true; } if (!gap) dot(16 + Math.cos(a) * R0, 16 + Math.sin(a) * R0); }
+    // off-centre spine with hooks (never a symmetric cross)
+    const sx = 13 + (r() * 5 | 0), y0 = 7 + (r() * 3 | 0), y1 = 21 + (r() * 4 | 0);
+    for (let y = y0; y <= y1; y += 1) dot(sx + Math.round(Math.sin(y * 0.4 + k) * 1.2), y);
+    const hk = 1 + (r() * 3 | 0);
+    for (let h = 0; h < hk; h++) { const hy = y0 + 2 + r() * (y1 - y0 - 4), dir = r() < 0.5 ? -1 : 1, len = 3 + (r() * 4 | 0); for (let i = 0; i < len; i++) dot(sx + dir * (i + 1), hy - i * 0.6 * (h & 1 ? -1 : 1)); }
+    // a small open arc, ticks and dots
+    const ax = 20 + r() * 4, ay = 10 + r() * 12, ar = 2.5 + r() * 2, a0 = r() * 6;
+    for (let a = a0; a < a0 + 3.6; a += 0.4) dot(ax + Math.cos(a) * ar, ay + Math.sin(a) * ar);
+    for (let i = 0; i < 2 + (r() * 3 | 0); i++) { const a = r() * 6.28; dot(16 + Math.cos(a) * (R0 + 4), 16 + Math.sin(a) * (R0 + 4)); }
+    for (let i = 0; i < 2; i++) { const tx = 6 + r() * 20, ty = 24 + r() * 4; dot(tx, ty); dot(tx + 2, ty - 2); }
+  }
+  return c;
+}
+// ---- a scratched, smeared text (two lines max) in the pixel font
+function wrapWords(str, max) { const out = []; let line = ''; for (const w of String(str).split(' ')) { const t = line ? line + ' ' + w : w; if (t.length > max && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out.slice(0, 2); }
+function scrawl(c, text, seed) {
+  const x = c.x, r = rng(seed), P = SPR(); x.clearRect(0, 0, c.w, c.h);
+  const lines = wrapWords(text, 18);
+  lines.forEach((ln, i) => {
+    const s = 2, w = P.pxW(ln, s), x0 = Math.max(2, (c.w - w) >> 1), y0 = (lines.length === 1 ? 14 : 5 + i * 17);
+    // smear, then the letters a bit shaky, then drips
+    P.pxText(x, ln, x0 + 1, y0 + 1, 'rgba(60,0,0,.8)', s);
+    for (let k = 0; k < ln.length; k++) { const ch = ln[k], cx = x0 + P.pxW(ln.slice(0, k), s) + (k ? s : 0); P.pxText(x, ch, cx + (r() < 0.2 ? 1 : 0), y0 + (r() < 0.25 ? 1 : 0), r() < 0.15 ? '#c8c0c0' : '#e8e0e0', s); }
+    for (let k = 0; k < 4; k++) { const dx = x0 + r() * w, dy = y0 + 10; x.fillStyle = 'rgba(200,190,190,.8)'; x.fillRect(dx | 0, dy, 1, 2 + (r() * 7 | 0)); }
+  });
+  // scratches through it
+  x.fillStyle = 'rgba(230,220,220,.5)'; for (let k = 0; k < 3; k++) { let px = r() * c.w, py = r() * c.h; for (let i = 0; i < 14; i++) { x.fillRect(px | 0, py | 0, 1, 1); px += 1.6; py += (r() - 0.5) * 1.5; } }
+}
+function handprint(c, seed) {
+  const x = c.x, r = rng(seed); x.clearRect(0, 0, c.w, c.h);
+  const blob = (cx, cy, rx, ry) => { for (let y = -ry; y <= ry; y++) for (let xx = -rx; xx <= rx; xx++) if ((xx * xx) / (rx * rx) + (y * y) / (ry * ry) <= 1 && r() < 0.86) { x.fillStyle = r() < 0.3 ? '#a8a0a0' : '#e0d8d8'; x.fillRect(cx + xx, cy + y, 1, 1); } };
+  blob(12, 16, 5, 5);
+  [[6, 9, -0.5], [9, 5, -0.15], [13, 4, 0], [17, 6, 0.2], [19, 12, 0.9]].forEach(([fx, fy], i) => { for (let k = 0; k < (i === 4 ? 3 : 5); k++) blob(Math.round(lerp(12, fx, 0.6 + k * 0.12)), Math.round(lerp(14, fy, 0.6 + k * 0.12)), 1, 1); });
+  for (let k = 0; k < 3; k++) { const dx = 8 + r() * 9 | 0; x.fillStyle = '#d0c8c8'; x.fillRect(dx, 20, 1, 3 + (r() * 4 | 0)); }
+}
+// a random spot on a surface: { pos, ry, rx, kind }
+function nightSlot(kinds) {
+  const k = pick(kinds);
+  if (k === 'back') return { p: V3(-5.4 + NRAND() * 10.8, 1.1 + NRAND() * 2.1, -9.95), ry: 0, rx: 0 };
+  if (k === 'left') return { p: V3(-5.95, 1.1 + NRAND() * 2.1, -9.2 + NRAND() * 11), ry: Math.PI / 2, rx: 0 };
+  if (k === 'right') return { p: V3(5.95, 1.1 + NRAND() * 2.1, -9.2 + NRAND() * 11), ry: -Math.PI / 2, rx: 0 };
+  if (k === 'front') return { p: V3(-5 + NRAND() * 10, 1.0 + NRAND() * 2.1, 2.46), ry: Math.PI, rx: 0 };
+  if (k === 'floor') return { p: V3(-4.8 + NRAND() * 9.6, 0.012, -9 + NRAND() * 10.5), ry: 0, rx: -Math.PI / 2 };
+  return { p: V3(-5 + NRAND() * 10, 3.585, -9.5 + NRAND() * 11.5), ry: 0, rx: Math.PI / 2 };
+}
+const EYE_SPOTS = [[-2.25, 1.15, -9.3], [-1.35, 1.4, -9.3], [-0.3, 0.95, -9.3], [0.75, 1.5, -9.3], [2.4, 1.2, -9.4], [4.05, 1.35, -9.3], [5.5, 1.3, -7.55], [5.5, 0.9, -4.55],
+  [-5.6, 2.5, -9.6], [5.6, 2.6, -9.6], [-5.6, 1.6, 2.1], [5.6, 1.8, 2.1], [-2.9, 0.35, -5.0], [0.9, 0.3, -5.1], [-4.6, 0.6, -1.4], [-4.9, 2.9, -7.6], [3.3, 0.45, -1.2], [-3.4, 2.9, -9.5]];
+function buildNight(s) {
+  const g = new THREE.Group(); g.visible = false; s.add(g); N.group = g;
+  // sigils: one atlas, a material each (opacity), additive dull red
+  const at = tex(sigilAtlas(), { clamp: true, nomip: true });
+  for (let i = 0; i < 16; i++) {
+    const geo = new THREE.PlaneGeometry(0.62, 0.62), uv = geo.attributes.uv, cell = i % 8;
+    for (let k = 0; k < uv.count; k++) uv.setX(k, (cell + uv.getX(k)) / 8);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: at, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, color: 0x000000 }));
+    m.visible = false; g.add(m); N.sig.push({ m, cell, ph: 'wait', t0: -9, wait: NRAND() * 3, hold: 3 });
+  }
+  N.sigAtlas = at;
+  // scratched texts (each its own little canvas) and hand prints
+  for (let i = 0; i < 9; i++) {
+    const c = cv(160, 40), t = tex(c, { clamp: true, nomip: true });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: 0x000000, fog: false }));
+    m.visible = false; g.add(m); N.dec.push({ kind: 'text', c, t, m, hidden: 0, seen: 0, id: i });
+  }
+  const hands = [0, 1, 2].map(k => { const c = cv(24, 24); handprint(c, k * 31 + 5); return tex(c, { clamp: true, nomip: true }); });
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: hands[i % 3], transparent: true, depthWrite: false, color: 0x000000, fog: false }));
+    m.visible = false; g.add(m); N.dec.push({ kind: 'hand', m, hidden: 0, seen: 0, id: 100 + i });
+  }
+  // eyes in the dark: a pair of glowing red dots, billboarded
+  const ec = cv(16, 6); ec.x.fillStyle = '#601010'; ec.x.fillRect(1, 1, 4, 4); ec.x.fillRect(11, 1, 4, 4); ec.x.fillStyle = '#ffffff'; ec.x.fillRect(2, 2, 2, 2); ec.x.fillRect(12, 2, 2, 2);
+  const et = tex(ec, { clamp: true, nomip: true });
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.09), new THREE.MeshBasicMaterial({ map: et, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, color: 0x000000 }));
+    m.visible = false; g.add(m); N.eyes.push({ m, ph: 'wait', t0: -9, wait: 1 + NRAND() * 6, spot: null });
+  }
+  // shadow people along the back wall (only seen against the far tube's light)
+  const sc = cv(24, 52), sx = sc.x; sx.fillStyle = '#000';
+  sx.beginPath(); sx.arc(12, 7, 5, 0, 7); sx.fill(); sx.fillRect(10, 11, 4, 3); sx.beginPath(); sx.moveTo(3, 15); sx.lineTo(21, 15); sx.lineTo(19, 34); sx.lineTo(17, 52); sx.lineTo(13, 52); sx.lineTo(12, 38); sx.lineTo(11, 52); sx.lineTo(7, 52); sx.lineTo(5, 34); sx.closePath(); sx.fill();
+  const st = tex(sc, { clamp: true });
+  for (let i = 0; i < 2; i++) {
+    const geo = new THREE.PlaneGeometry(0.8, 1.75); geo.translate(0, 0.875, 0);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, opacity: 0, fog: false }));
+    m.visible = false; g.add(m); N.shades.push({ m, t0: -9, wait: 4 + NRAND() * 8, dur: 9 });
+  }
+  // mist along the floor: three slowly drifting layers of one noise texture
+  const fc = cv(64, 64), r = rng(3); for (let i = 0; i < 90; i++) { const x0 = r() * 64, y0 = r() * 64, rad = 3 + r() * 9; const gr = fc.x.createRadialGradient(x0, y0, 0, x0, y0, rad); gr.addColorStop(0, 'rgba(255,255,255,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); fc.x.fillStyle = gr; for (const dx of [-64, 0, 64]) for (const dy of [-64, 0, 64]) { fc.x.save(); fc.x.translate(dx, dy); fc.x.fillRect(x0 - rad, y0 - rad, rad * 2, rad * 2); fc.x.restore(); } }
+  for (let i = 0; i < 3; i++) {
+    const t = tex(fc); t.magFilter = THREE.LinearFilter; t.repeat.set(2 + i, 2 + i);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(12, 12.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, color: 0x6a3a44, fog: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(0, 0.06 + i * 0.13, -3.75); g.add(m); N.fog.push({ m, t, sp: 0.006 + i * 0.004, dir: i & 1 ? -1 : 1 });
+  }
+  // a fluorescent tube far away at the back, flickering (light stays in the scene so the shader light count never changes)
+  N.tube = box(0.05, 0.05, 1.4, new THREE.MeshBasicMaterial({ color: 0x000000 })); N.tube.position.set(3.8, 3.05, -8.9); N.tube.rotation.y = Math.PI / 2; g.add(N.tube);
+  N.tubeL = new THREE.PointLight(0xc8ffe0, 0, 6, 2); N.tubeL.position.set(3.8, 2.8, -8.7); s.add(N.tubeL);
+  // a weak red light at the player, so the faces around you are just visible
+  N.red = new THREE.PointLight(0xff2a1a, 0, 3.6, 2); s.add(N.red);
+  N.built = true;
+}
+// what the night scales (filled on first use): every hall light and material except the night's own
+function nightLists() {
+  if (N.L) return;
+  N.L = []; N.M = [];
+  const own = new Set(); N.group.traverse(o => own.add(o));
+  const seen = new Set();
+  hall.traverse(o => {
+    if (o.isLight && o !== N.tubeL && o !== N.red) N.L.push(o);
+    if (o.isMesh && !own.has(o)) for (const m of [].concat(o.material)) if (m && !seen.has(m)) { seen.add(m); N.M.push(m); }
+  });
+}
+const NMUL = { light: 0, hemi: 0.16, amb: 0.2, scr: 0.4, emis: 0.04, basic: 0.035, shaft: 0.02, env: 0.06 };
+function nightPre() {
+  const k = N.k; if (k <= 0.001 || cur !== hall) return false;
+  nightLists();
+  const f = v => lerp(1, v, k);
+  for (const l of N.L) { l.userData.nb = l.intensity; l.intensity *= f(l.isHemisphereLight ? NMUL.hemi : l.isAmbientLight ? NMUL.amb : l === L.scrLight ? NMUL.scr : NMUL.light); }
+  for (const m of N.M) {
+    const mul = m.userData.nightMul;
+    if (m.isShaderMaterial) { if (m.uniforms.uI) { m.userData.nb = m.uniforms.uI.value; m.uniforms.uI.value *= f(NMUL.shaft); } }
+    else if (m.isMeshBasicMaterial) { m.userData.nb = m.color.clone(); m.color.multiplyScalar(f(mul != null ? mul : NMUL.basic)); }
+    else if (m.emissive) { m.userData.nb = m.emissiveIntensity; m.emissiveIntensity *= f(mul != null ? mul : NMUL.emis); }
+  }
+  N.env = hall.environmentIntensity; hall.environmentIntensity *= f(NMUL.env);
+  N.bg = hall.background.clone(); hall.background.lerp(new THREE.Color(0x020001), k);
+  N.fogC = hall.fog.color.clone(); hall.fog.color.lerp(new THREE.Color(0x060103), k); hall.fog.density = lerp(0.045, 0.075, k);
+  return true;
+}
+function nightPost() {
+  for (const l of N.L) l.intensity = l.userData.nb;
+  for (const m of N.M) { const v = m.userData.nb; if (v == null) continue; if (m.isShaderMaterial) m.uniforms.uI.value = v; else if (m.isMeshBasicMaterial) m.color.copy(v); else m.emissiveIntensity = v; }
+  hall.environmentIntensity = N.env; hall.background.copy(N.bg); hall.fog.color.copy(N.fogC); hall.fog.density = 0.045;
+}
+// texts come from game.js ({ t, name }); the player's name (if saved locally) is weighted up
+function nightText(not) {
+  const list = N.texts.filter(x => x.t !== not); if (!list.length) return '03:00';
+  const named = list.filter(x => x.name);
+  return (named.length && NRAND() < 0.45 ? pick(named) : pick(list)).t;
+}
+function nightTextAt(i) {
+  const list = []; for (const x of N.texts) { list.push(x.t); if (x.name) list.push(x.t); }
+  return list.length ? list[((i % list.length) + list.length) % list.length] : '03:00';
+}
+W.setNight = (on, o = {}) => {
+  if (!N.built) return;
+  N.on = on; N.texts = o.texts || N.texts; N.t0 = clock.t;
+  N.flick = o.instant ? null : { t0: clock.t, on };
+  if (o.instant) { N.k = on ? 1 : 0; N.spr = on ? 1 : 0; }
+  if (on) nightGather(!!o.instant); else nightRelease();
+  if (!on) { N.group.visible = false; for (const d of N.dec) { d.m.visible = false; d.placed = false; } for (const s of N.sig) { s.m.visible = false; s.ph = 'wait'; s.wait = NRAND() * 2; } for (const e of N.eyes) { e.m.visible = false; e.ph = 'wait'; } restoreMarquees(); }
+  lastSpriteF = -1;
+};
+W.setNightTexts = (texts) => { N.texts = texts; };
+W.nightK = () => N.k;
+// test helpers
+W._crowdStates = () => live().map(n => n.state);
+W._labelsVisible = () => C.labels.filter(l => l.m.visible).length;
+W._decorVisible = () => !!(N.group && N.group.visible);
+W._texts = () => N.texts.map(x => x.t);
+function nightGather(instant) {
+  for (const p of RING) p.busy = null;
+  const who = live();
+  // the nearest free ring spot for everybody, front ones first
+  for (const n of who) {
+    n.leaveAt = 0; n.react = null; n.pending = null; n.conv = null; n.talk = null; n.gathered = false; n.emote = null;
+    const sp = RING.filter(p => !p.busy).sort((a, b) => Math.hypot(a.x - n.x, a.z - n.z) * 0.3 + RING.indexOf(a) * 0.4 - (Math.hypot(b.x - n.x, b.z - n.z) * 0.3 + RING.indexOf(b) * 0.4))[0];
+    if (!sp) continue;
+    release(n); n.spot = null; sp.busy = n; n.nightSpot = sp;
+    if (instant) { n.x = sp.x; n.z = sp.z; arrive(n, 'stare'); } else { n.path = planPath(n, sp.x, sp.z); n.state = 'walk'; n.then = 'stare'; n.wait = 0.4 + NRAND() * 1.2; }
+  }
+  if (VIS.on) { const sp = RING.find(p => !p.busy); if (sp) { sp.busy = VIS; VIS.say = null; VIS.phase = 'nightgo'; VIS.path = planPath(VIS, sp.x, sp.z); if (instant) { VIS.x = sp.x; VIS.z = sp.z; VIS.phase = 'nightstare'; } } }
+}
+function nightRelease() {
+  for (const p of RING) p.busy = null;
+  for (const n of live()) { n.nightSpot = null; if (n.state === 'stare' || n.then === 'stare') { n.state = 'idle'; n.timer = 0.2 + NRAND() * 1.2; n.then = null; n.path = []; } }
+  if (VIS.on && /^night/.test(VIS.phase)) { VIS.phase = 'out'; VIS.path = planPath(VIS, -4.4, -9.35); }
+}
+W.nightSpotFor = (n) => { if (!N.on) return null; const sp = RING.find(p => !p.busy); if (sp) sp.busy = n; return sp; };
+// garbled marquees on the other machines (letters swapped, words mirrored); redrawn clean at 04:00
+function garble(str, k) {
+  const A = 'ABCDEFGHIJKLNOPRSTUVXYZ0123456789';
+  return [...str].map(ch => ch !== ' ' && NRAND() < k ? (NRAND() < 0.5 ? A[NRAND() * A.length | 0] : '?') : ch).join('');
+}
+function garbleMarquee(cab) {
+  const u = cab.userData; if (!u.marqC || !u.title) return;
+  const c = marqueeCanvas(garble(u.title, 0.35), u.hue), x = u.marqC.x;
+  x.save(); x.clearRect(0, 0, u.marqC.w, u.marqC.h);
+  if (NRAND() < 0.5) { x.translate(u.marqC.w, 0); x.scale(-1, 1); }
+  x.drawImage(c.c, 0, 0); x.restore();
+  x.fillStyle = 'rgba(120,0,0,.35)'; x.fillRect(0, 0, u.marqC.w, u.marqC.h);
+  u.marqT.needsUpdate = true; u.garbled = true;
+}
+function restoreMarquees() { for (const cab of L.bgCabs || []) { const u = cab.userData; if (!u.garbled) continue; u.garbled = false; u.marqC.x.clearRect(0, 0, u.marqC.w, u.marqC.h); u.marqC.x.drawImage(marqueeCanvas(u.title, u.hue).c, 0, 0); u.marqT.needsUpdate = true; } }
+// the other machines' screens at night (64x48): static, a sigil, a smeared face, the texts
+function nightScreen(s, t) {
+  const x = s.c.x, f = Math.floor(t * 10), r = rng(f * 7 + s.kind * 101), P = SPR();
+  x.fillStyle = '#000'; x.fillRect(0, 0, 64, 48);
+  const noise = (a) => { for (let i = 0; i < 260 * a; i++) { const v = r() * 120 | 0; x.fillStyle = `rgb(${v + 30},${v},${v})`; x.fillRect(r() * 64 | 0, r() * 48 | 0, 2, 1); } };
+  const mode = (s.kind + Math.floor(t / 6)) % 5;
+  const txt = nightTextAt(Math.floor(t / 3) + s.kind * 5);
+  if (mode === 0) { noise(1); if (f % 23 < 3) P.pxText(x, txt.split(' ')[0].slice(0, 15), 4, 21, '#ff2a1a'); }
+  else if (mode === 1) { noise(0.25); const k = 0.5 + 0.5 * Math.sin(t * 3 + s.kind); x.globalAlpha = 0.5 + k * 0.5; x.drawImage(N.sigAtlas.image, ((s.kind * 3 + Math.floor(t / 4)) % 8) * 32, 0, 32, 32, 16, 8, 32, 32); x.globalAlpha = 1; x.globalCompositeOperation = 'multiply'; x.fillStyle = '#ff2010'; x.fillRect(0, 0, 64, 48); x.globalCompositeOperation = 'source-over'; }
+  else if (mode === 2) {
+    // a face, sliced and shifted line by line
+    for (let y = 0; y < 48; y++) {
+      const sh = Math.round(Math.sin(y * 0.7 + t * 9) * (f % 17 < 4 ? 6 : 1.5)), wy = Math.abs(y - 24);
+      const w = Math.max(0, Math.round(Math.sqrt(Math.max(0, 22 * 22 - wy * wy * 0.8))));
+      x.fillStyle = '#3a2a2a'; x.fillRect(32 - w + sh, y, w * 2, 1);
+    }
+    x.fillStyle = '#000'; x.fillRect(19, 16, 9, 7); x.fillRect(37, 16, 9, 7); x.fillStyle = '#ff2010'; x.fillRect(23, 19, 2, 2); x.fillRect(41, 19, 2, 2);
+    x.fillStyle = '#000'; x.fillRect(26, 29, 13, 5 + (f & 3)); noise(0.2);
+  } else {
+    noise(mode === 3 ? 0.5 : 0.15);
+    const lines = wrapWords(txt, 14);
+    if (f % 9 < 7) lines.forEach((ln, i) => P.pxText(x, ln, Math.max(1, (64 - P.pxW(ln)) >> 1), 16 + i * 9 - (lines.length - 1) * 4, i ? '#ffb0a0' : '#ff2a1a'));
+  }
+  s.t.needsUpdate = true;
+}
+function inView(p) { N.fr = N.fr || new THREE.Frustum(); return N.fr.containsPoint(p); }
+function frameNight(t, dt) {
+  // ---- the light level: a flickering switch-off at 03:00 and switch-on at 04:00
+  if (N.flick) {
+    const u = t - N.flick.t0, SEQ = [0.0, 0.09, 0.22, 0.3, 0.55, 0.62, 0.68, 1.15];   // toggles
+    let st = 1; for (const s of SEQ) if (u >= s) st ^= 1;
+    if (u >= 1.25) { N.k = N.flick.on ? 1 : 0; N.flick = null; }
+    else N.k = N.flick.on ? (st ? 0.55 : 1) * (u > 1.15 ? 1 : 1) : (st ? 0 : 0.85);
+    if (!N.flick && N.on) N.lightsOut = t;
+  }
+  // eyes/mouths: eyes as soon as it is dark, mouths open slowly over a few seconds; gone at once at 04:00
+  if (N.on) N.spr = N.k > 0.8 ? Math.min(1, Math.max(N.spr, 0.55) + dt / 4) : N.spr; else N.spr = 0;
+  SPR().setNight(N.spr);
+  const show = N.on && N.k > 0.8;
+  N.group.visible = show;
+  const F = M.final.uniforms;
+  F.uNight.value = N.k;
+  N.red.intensity = 1.5 * N.k; N.red.position.copy(camera.position).add(V3(0, 0.5, 0.2));
+  // glitch jerks every few seconds
+  if (show && t > N.nextGlitch) { N.nextGlitch = t + 4 + NRAND() * 9; N.glitch = 1; W.shake(0.25); const vis = N.dec.filter(d => d.m.visible && d.kind === 'text'); if (vis.length) { const d = pick(vis); scrawl(d.c, nightText(d.text), (t * 1000) | 0); d.t.needsUpdate = true; } }
+  N.glitch = Math.max(0, N.glitch - dt * 6); F.uGlitch.value = show ? N.glitch : 0;
+  // the far tube
+  const tf = (Math.sin(t * 43) > 0.6 || Math.sin(t * 7.1) > 0.9) ? 0.05 : (Math.sin(t * 2.1) > 0.97 ? 0 : 1);
+  N.tubeL.intensity = show ? 2.6 * tf : 0; N.tube.material.color.setRGB(2.2 * tf, 3 * tf, 2.6 * tf);
+  if (!show) return;
+  camera.updateMatrixWorld(); N.fr = N.fr || new THREE.Frustum();
+  N.fr.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const camQ = camera.quaternion;
+  // ---- sigils burn up, glow a while, fade, and come back somewhere else
+  const lit = N.sig.filter(s => s.ph !== 'wait').length;
+  for (const s of N.sig) {
+    const a = t - s.t0;
+    if (s.ph === 'wait') { if (a > s.wait && lit < 11) { const sl = nightSlot(['back', 'back', 'left', 'right', 'front', 'floor', 'floor', 'ceil']); s.m.position.copy(sl.p); s.m.rotation.set(sl.rx, sl.ry, sl.rx ? NRAND() * 6.28 : (NRAND() - 0.5) * 0.4); const sc = 1.0 + NRAND() * 1.1; s.m.scale.set(sc, sc, 1); if (sl.rx) s.m.position.y += 0; else s.m.position.addScaledVector(V3(Math.sin(sl.ry), 0, Math.cos(sl.ry)), 0.02); s.ph = 'in'; s.t0 = t; s.hold = 2 + NRAND() * 4; s.m.visible = true; } continue; }
+    let k = 0;
+    if (s.ph === 'in') { k = clamp(a / 1.4, 0, 1) * (0.6 + 0.4 * (NRAND() < 0.7 ? 1 : 0)); if (a > 1.4) { s.ph = 'hold'; s.t0 = t; } }
+    else if (s.ph === 'hold') { k = 0.85 + 0.15 * Math.sin(a * 5 + s.cell); if (a > s.hold) { s.ph = 'out'; s.t0 = t; } }
+    else if (s.ph === 'out') { k = 1 - a / 2; if (a > 2) { s.ph = 'wait'; s.t0 = t; s.wait = 0.4 + NRAND() * 3; s.m.visible = false; } }
+    s.m.material.color.setRGB(1.3 * k, 0.12 * k, 0.06 * k);
+  }
+  // ---- texts + hand prints: placed at 03:00, then they only move/change/vanish while nobody is looking
+  for (const d of N.dec) {
+    if (!d.placed) { d.placed = true; d.hidden = d.kind === 'hand' ? 0 : (NRAND() < 0.2 ? 1 : 0); placeDecal(d, d.id < 3 ? ['back'] : ['back', 'left', 'right', 'front']); }
+    const vis = inView(d.m.position);
+    if (vis) d.seen = t;
+    else if (t - d.seen > 0.7 && t - (d.changed || 0) > 1.2) {
+      d.changed = t;
+      if (NRAND() < 0.55) { d.hidden = d.hidden && NRAND() < 0.5 ? 1 : 0; placeDecal(d, ['back', 'left', 'right', 'front'], true); }
+      else d.hidden = d.hidden ? 0 : (NRAND() < 0.35 ? 1 : 0);
+      d.seen = t;
+    }
+    d.m.visible = !d.hidden;
+    const pulse = d.kind === 'text' ? 0.8 + 0.2 * Math.sin(t * 1.3 + d.id) : 0.75;
+    d.m.material.color.setRGB(0.9 * pulse, 0.07 * pulse, 0.05 * pulse);
+  }
+  // ---- eyes open in the dark, blink, follow the player a little, close and move on
+  for (const e of N.eyes) {
+    const a = t - e.t0;
+    if (e.ph === 'wait') { if (a > e.wait) { const free = EYE_SPOTS.filter(p => !N.eyes.some(o => o.spot === p)); e.spot = pick(free); e.base = V3(...e.spot); e.ph = 'open'; e.t0 = t; e.life = 3 + NRAND() * 6; e.m.visible = true; } continue; }
+    let open = 1;
+    if (e.ph === 'open') { open = clamp(a / 0.35, 0, 1); if (a > 0.35) { e.ph = 'stare'; e.t0 = t; } }
+    else if (e.ph === 'stare') { open = ((a % 3.1) < 0.12) ? 0.1 : 1; if (a > e.life) { e.ph = 'close'; e.t0 = t; } }
+    else { open = 1 - clamp(a / 0.3, 0, 1); if (a > 0.3) { e.ph = 'wait'; e.t0 = t; e.wait = 1 + NRAND() * 5; e.spot = null; e.m.visible = false; continue; } }
+    const toCam = camera.position.clone().sub(e.base); toCam.y = 0; toCam.normalize();
+    e.m.position.copy(e.base).addScaledVector(V3(-toCam.z, 0, toCam.x), clamp((camera.position.x - e.base.x) * 0.04, -0.12, 0.12));
+    e.m.quaternion.copy(camQ); e.m.scale.set(1, Math.max(0.05, open), 1);
+    e.m.material.color.setRGB(3.2, 0.25, 0.12);
+  }
+  // ---- shadow people walk along the back wall now and then
+  for (const s of N.shades) {
+    const a = t - s.t0;
+    if (a > s.dur + s.wait) { s.t0 = t; s.wait = 5 + NRAND() * 10; s.dur = 7 + NRAND() * 6; s.dir = NRAND() < 0.5 ? -1 : 1; s.x0 = 2 + NRAND() * 1.5; s.z = -9.7 + NRAND() * 0.4; }
+    const u = a / s.dur;
+    if (u >= 0 && u <= 1) { s.m.visible = true; s.m.position.set(s.x0 + s.dir * (u - 0.5) * 4.5, Math.sin(u * 40) * 0.015, s.z); s.m.material.opacity = Math.sin(u * Math.PI) * 0.75; }
+    else s.m.visible = false;
+  }
+  // ---- mist
+  for (const f of N.fog) { f.t.offset.x += f.sp * dt * f.dir; f.t.offset.y += f.sp * 0.6 * dt; f.m.material.opacity = 0.32 * N.k; }
+  // ---- marquees on the other machines get garbled one by one
+  if (t - (N.lastMarq || 0) > 0.6 && L.bgCabs) { N.lastMarq = t; garbleMarquee(pick(L.bgCabs)); }
+}
+function placeDecal(d, kinds, unseen) {
+  for (let tries = 0; tries < 12; tries++) {
+    const sl = nightSlot(kinds);
+    d.m.position.copy(sl.p).addScaledVector(V3(Math.sin(sl.ry), 0, Math.cos(sl.ry)), 0.025); d.m.rotation.set(0, sl.ry, (NRAND() - 0.5) * (d.kind === 'hand' ? 1.2 : 0.18));
+    if (!unseen || !N.fr || !inView(d.m.position)) break;
+  }
+  if (d.kind === 'text') { d.text = nightText(d.text); scrawl(d.c, d.text, d.id * 77 + ((clock.t * 1000) | 0)); d.t.needsUpdate = true; }
 }
 
 // ============================================================
@@ -1111,18 +1454,22 @@ function makePost() {
   M.blur = new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: FSV, fragmentShader: `uniform sampler2D tC; uniform vec2 uDir; varying vec2 vUv; void main(){ vec3 c=texture2D(tC,vUv).rgb*0.227; c+=texture2D(tC,vUv+uDir*1.385).rgb*0.316; c+=texture2D(tC,vUv-uDir*1.385).rgb*0.316; c+=texture2D(tC,vUv+uDir*3.23).rgb*0.07; c+=texture2D(tC,vUv-uDir*3.23).rgb*0.07; gl_FragColor=vec4(c,1.); }` });
   M.copy = new THREE.ShaderMaterial({ uniforms: { tC: { value: null } }, vertexShader: FSV, fragmentShader: `uniform sampler2D tC; varying vec2 vUv; void main(){ gl_FragColor=vec4(texture2D(tC,vUv).rgb,1.); }` });
   M.final = new THREE.ShaderMaterial({
-    uniforms: { tC: { value: null }, tB0: { value: null }, tB1: { value: null }, tB2: { value: null }, uRes: { value: new THREE.Vector2() }, uBloom: { value: 0.5 }, uExp: { value: 1.25 }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uT: { value: 0 }, uCA: { value: 0.7 } },
+    uniforms: { tC: { value: null }, tB0: { value: null }, tB1: { value: null }, tB2: { value: null }, uRes: { value: new THREE.Vector2() }, uBloom: { value: 0.5 }, uExp: { value: 1.25 }, uFlash: { value: 0 }, uFlashC: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 }, uT: { value: 0 }, uCA: { value: 0.7 }, uNight: { value: 0 }, uGlitch: { value: 0 } },
     vertexShader: FSV, fragmentShader: `
-      uniform sampler2D tC,tB0,tB1,tB2; uniform vec2 uRes; uniform float uBloom,uExp,uFlash,uFade,uT,uCA; uniform vec3 uFlashC; varying vec2 vUv;
+      uniform sampler2D tC,tB0,tB1,tB2; uniform vec2 uRes; uniform float uBloom,uExp,uFlash,uFade,uT,uCA,uNight,uGlitch; uniform vec3 uFlashC; varying vec2 vUv;
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.); }
       float bayer(vec2 p){ int x=int(mod(p.x,4.)), y=int(mod(p.y,4.)); int i=x+y*4;
         float m[16]; m[0]=0.;m[1]=8.;m[2]=2.;m[3]=10.;m[4]=12.;m[5]=4.;m[6]=14.;m[7]=6.;m[8]=3.;m[9]=11.;m[10]=1.;m[11]=9.;m[12]=15.;m[13]=7.;m[14]=13.;m[15]=5.;
         for(int k=0;k<16;k++){ if(k==i) return m[k]/16.; } return 0.; }
       void main(){
         vec2 d = (vUv-0.5); float r2 = dot(d,d);
-        vec2 off = d*r2*uCA*8./uRes;
-        vec3 c = vec3(texture2D(tC,vUv+off).r, texture2D(tC,vUv).g, texture2D(tC,vUv-off).b);
-        vec3 b = texture2D(tB0,vUv).rgb*0.55 + texture2D(tB1,vUv).rgb*0.8 + texture2D(tB2,vUv).rgb*1.1;
+        // night: the room breathes (slow radial swell + a warp), and now and then a glitch tears lines sideways
+        vec2 uv = vUv + d*sin(uT*0.55)*0.014*uNight + vec2(sin(vUv.y*9.+uT*0.8), cos(vUv.x*7.+uT*0.6))*0.003*uNight;
+        float band = step(0.8, fract(sin(floor(vUv.y*36.)*12.9898 + floor(uT*30.))*43758.5453));
+        uv.x += band*uGlitch*0.05;
+        vec2 off = d*r2*(uCA + uGlitch*6.)*8./uRes;
+        vec3 c = vec3(texture2D(tC,uv+off).r, texture2D(tC,uv).g, texture2D(tC,uv-off).b);
+        vec3 b = texture2D(tB0,uv).rgb*0.55 + texture2D(tB1,uv).rgb*0.8 + texture2D(tB2,uv).rgb*1.1;
         c += b*uBloom;
         c = aces(c*uExp);
         float l = dot(c, vec3(0.299,0.587,0.114));
@@ -1130,6 +1477,9 @@ function makePost() {
         c = mix(c, c*vec3(1.12,1.0,0.86), smoothstep(0.4,1.,l)*0.3);
         c = pow(c, vec3(1./2.2));
         c *= 1. - smoothstep(0.25, 0.9, r2*2.2)*0.5;
+        float gl = dot(c, vec3(0.299,0.587,0.114));
+        c = mix(c, vec3(gl)*vec3(1.25,0.55,0.5) + c*vec3(0.25,0.,0.), uNight*0.65);
+        c *= 1. - smoothstep(0.05, 0.6, r2*2.2)*0.55*uNight;
         c = mix(c, uFlashC, uFlash);
         c *= uFade;
         c += (bayer(gl_FragCoord.xy)-0.5)/48.;
@@ -1187,7 +1537,7 @@ W.init = (cnv) => {
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   makeTextures(); makeScreens(); drawScreens(0);
-  hall = buildHall(); buildCharacters(hall); buildVisitor(hall); street = buildStreet(); cur = hall;
+  hall = buildHall(); buildCharacters(hall); buildVisitor(hall); buildNight(hall); street = buildStreet(); cur = hall;
   camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.05, 60);
   makePost(); W.resize();
   // a soft reflection probe so glossy floors and metal pick up the neon
@@ -1288,7 +1638,9 @@ W.frame = (t, dt) => {
   if (cur === hall) frameHall(t, dt, A); else frameStreet(t, dt, A);
   // ---- render pipeline
   M.dof.uniforms.uNear.value = camera.near; M.dof.uniforms.uFar.value = camera.far;
+  const nScaled = nightPre();
   renderer.setRenderTarget(rtScene); renderer.render(cur, camera);
+  if (nScaled) nightPost();
   M.dof.uniforms.tC.value = rtScene.texture; M.dof.uniforms.tD.value = rtScene.depthTexture; pass(M.dof, rtDof);
   M.bright.uniforms.tC.value = rtDof.texture; pass(M.bright, rtB[0]);
   for (let i = 0; i < 3; i++) {
@@ -1324,10 +1676,10 @@ function frameHall(t, dt, A) {
     pos.copy(base).add(V3(...c.from).lerp(V3(...c.to), u));
     look.copy(base).add(V3(...c.look).lerp(V3(...(c.lookTo || c.look)), u));
   }
-  // the doorman charging the camera
+  // the doorman charging the camera (at night: faster, straight into your face)
   let chargeU = -1;
   if (A.charge >= 0) {
-    chargeU = clamp((t - A.charge) / 1.5, 0, 1);
+    chargeU = clamp((t - A.charge) / (A.nightCharge ? 0.95 : 1.5), 0, 1);
     pos.x += (Math.random() - 0.5) * 0.02 * chargeU; pos.y += (Math.random() - 0.5) * 0.02 * chargeU;
   }
   camera.position.copy(pos); camera.lookAt(look);
@@ -1362,18 +1714,29 @@ function frameHall(t, dt, A) {
   // ---- characters (sprites redrawn at 12 fps for pixel-art cadence)
   const f = Math.floor(t * 12), redraw = f !== lastSpriteF; lastSpriteF = f;
   if (redraw) {
-    SPR().doorman(C.dmS, t, { lvl: chargeU >= 0 ? 5 : A.lvl, reactT: A.reactT, nodT: A.nodT }); C.dm.userData.tex.needsUpdate = true;
+    SPR().doorman(C.dmS, t, { lvl: chargeU >= 0 ? 5 : N.on ? Math.min(A.lvl, 1) : A.lvl, reactT: N.on ? -9 : A.reactT, nodT: N.on ? -9 : A.nodT }); C.dm.userData.tex.needsUpdate = true;
     SPR().rickard(C.rkS, t, { mode: A.rick, grinT: A.rickGrinT, hover: A.rickHover }); C.rk.userData.tex.needsUpdate = true;
   }
-  if (chargeU >= 0) {
+  // at night the doorman and Rickard glide over and stand right next to the screen
+  const nk = N.on ? 1 : 0;
+  N.dmK = clamp((N.dmK || 0) + (nk ? dt / 5 : -dt / 2.5), 0, 1); const dk = smooth(N.dmK);
+  const dmBase = C.dmBase.clone().lerp(N_DM, dk);
+  C.rkPivot.position.copy(V3(1.98, 0, -2.15).lerp(N_RK, dk));
+  if (A.nightCharge && chargeU >= 0) {
+    const e = chargeU * chargeU * chargeU, fw = V3(); camera.getWorldDirection(fw);
+    const tgt = camera.position.clone().addScaledVector(fw, 0.32).add(V3(0, -1.86, 0));
+    C.dm.position.copy(dmBase).lerp(tgt, e); C.dm.position.y += Math.abs(Math.sin(chargeU * 30)) * 0.05 * (1 - chargeU);
+    W.shake(0.3 + chargeU);
+  } else if (chargeU >= 0) {
     const e = chargeU * chargeU, tgt = camera.position.clone().add(V3(0, -1.75, -0.55));
     C.dm.position.copy(C.dmBase).lerp(tgt, e); C.dm.position.y = Math.abs(Math.sin(chargeU * 22)) * 0.08 * (1 - chargeU) + C.dm.position.y;
     M.final.uniforms.uFlash.value = Math.max(M.final.uniforms.uFlash.value, chargeU > 0.85 ? (chargeU - 0.85) / 0.15 : 0);
     M.final.uniforms.uFlashC.value.set(0xffffff);
-  } else C.dm.position.copy(C.dmBase);
+  } else C.dm.position.copy(dmBase);
   C.dm.visible = !A.hideDoorman;
   C.dm.rotation.y = Math.atan2(camera.position.x - C.dm.position.x, camera.position.z - C.dm.position.z);
   C.rkPivot.rotation.y = Math.atan2(camera.position.x - C.rkPivot.position.x, camera.position.z - C.rkPivot.position.z) * 0.6;
+  frameNight(t, dt);
   updateTalk(t);
   for (const n of C.npcs) if (!n.custom || n.active) updateNPC(n, t, dt, camera.position);
   updateVisitor(t, dt);

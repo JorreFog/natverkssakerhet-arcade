@@ -52,6 +52,24 @@ const SPACE = (() => {
 })();
 const MUSIC = (() => {
   let el = null, built = false, master, muffle, an, data, lvl = 0, vol = 0.55, enabled = true, duck = 1, outside = false, wanted = false;
+  // 03:00-04:00: one song on repeat (script#night-b64, "Gathering Darkness"); hush = silent for a moment (switch, black screen)
+  let night = false, nightURL = null, hush = 1, nightTok = 0;
+  const NIGHT_GAIN = 1.0;
+  function nightSrc() {
+    if (!nightURL) {
+      const n = document.getElementById('night-b64'); if (!n || n.textContent.length < 100) return null;
+      const bin = atob(n.textContent.trim()), u8 = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+      n.textContent = ''; nightURL = URL.createObjectURL(new Blob([u8], { type: 'audio/mpeg' }));
+    }
+    return nightURL;
+  }
+  function useNight(on) {
+    const u = on ? nightSrc() : null;
+    if (on && u) { el.src = u; el.loop = true; }
+    else { el.loop = tracks.length === 1; el.src = trackURL(order[pos]); }
+    if (wanted && enabled) { const p = el.play(); if (p && p.catch) p.catch(() => { }); }
+  }
   // playlist: one <script class="music-b64"> per song (src/music/*.mp3), decoded only when it is about to play
   let tracks = [], order = [], pos = 0;
   function trackURL(i) {
@@ -74,6 +92,7 @@ const MUSIC = (() => {
     return a;
   }
   function nextTrack() {
+    if (night) return;
     const last = order[pos];
     if (++pos >= order.length) { order = shuffled(tracks.length, last); pos = 0; }
     el.src = trackURL(order[pos]);
@@ -87,6 +106,7 @@ const MUSIC = (() => {
     el = new Audio(); el.loop = tracks.length === 1; el.preload = 'auto';
     el.addEventListener('ended', nextTrack);
     el.src = trackURL(order[0]);
+    if (night && nightSrc()) { el.src = nightSrc(); el.loop = true; }
     const src = ac.createMediaElementSource(el);
     // speaker voicing
     const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 150; hp.Q.value = 0.9;
@@ -130,16 +150,27 @@ const MUSIC = (() => {
   }
   function apply(fast) {
     if (!built) return; const ac = audioCtx(), t = ac.currentTime;
-    master.gain.setTargetAtTime(enabled ? 0.63 * vol * duck * (outside ? 0.75 : 1) : 0, t, fast ? 0.05 : 0.25);
+    master.gain.setTargetAtTime(enabled ? 0.63 * vol * duck * hush * (night ? NIGHT_GAIN : 1) * (outside ? 0.75 : 1) : 0, t, hush ? (fast ? 0.05 : 0.25) : 0.02);
     muffle.frequency.setTargetAtTime(outside ? 520 : 18000, t, 0.25);
   }
   return {
     start() { wanted = true; if (!enabled) return; if (!build()) return; const p = el.play(); if (p && p.catch) p.catch(() => { }); apply(); },
     setEnabled(on) { enabled = on; if (on && wanted) this.start(); apply(true); },
     setVolume(v) { vol = v; apply(true); },
+    // 03:00: the music is cut, a short silence, then the night song fades in; 04:00: straight back to the playlist
+    night(on, instant) {
+      if (night === on) return; night = on; const tok = ++nightTok;
+      if (!built) return;
+      if (instant) { useNight(on); return apply(true); }
+      hush = 0; apply(true);
+      setTimeout(() => { if (tok !== nightTok) return; useNight(on); hush = 1; apply(); }, on ? 2600 : 900);
+    },
+    isNight: () => night,
+    hush(on) { hush = on ? 0 : 1; apply(); },
     // the rare song (data-chance < 1) is playing right now
-    rarePlaying() { return !!(built && enabled && el && !el.paused && tracks[order[pos]] && tracks[order[pos]].chance < 1); },
+    rarePlaying() { return !!(!night && built && enabled && el && !el.paused && tracks[order[pos]] && tracks[order[pos]].chance < 1); },
     _test: {   // test hooks: jump to the rare song / to near the end of the current song
+      el: () => el,
       playRare() { if (!build()) return; const i = tracks.findIndex(t => t.chance < 1); if (i < 0) return; order.splice(pos + 1, 0, i); nextTrack(); },
       seekEnd(s) { if (el && el.duration) el.currentTime = Math.max(0, el.duration - s); },
       src(u) { if (el) { el.src = u; el.loop = true; el.play(); } }
@@ -160,6 +191,8 @@ const MUSIC = (() => {
 // ============================================================
 const AMBI = (() => {
   let built = false, ac, master, muffle, dry, revIn, noiseBuf, machBus, voiceBus, GAIN = 6, vol = 0.5, enabled = true, wanted = false, outside = false;
+  // 03:00-04:00: machines and chatter stop; a low hum, whispers close by and knocking far away instead
+  let night = false, hush = 1, nightBus = null, drone = null, nextWhisper = 0, nextKnock = 0;
   const machines = [], voices = new Map();
   const rnd = seed => { let x = (seed * 2654435761 >>> 0) || 7; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; };
   const SCALES = [[0, 2, 4, 7, 9], [0, 3, 5, 7, 10], [0, 2, 3, 7, 9], [0, 4, 7, 11, 14]];
@@ -276,10 +309,49 @@ const AMBI = (() => {
   }
   function apply(fast) {
     if (!built) return; const t = ac.currentTime;
-    master.gain.setTargetAtTime(enabled ? vol * GAIN * (outside ? 0.45 : 1) : 0, t, fast ? 0.05 : 0.3);
+    master.gain.setTargetAtTime(enabled ? vol * GAIN * hush * (outside ? 0.45 : 1) : 0, t, fast ? 0.05 : 0.3);
+    machBus.gain.setTargetAtTime(night ? 0 : 1, t, 0.15); voiceBus.gain.setTargetAtTime(night ? 0 : 1.3, t, 0.15);
+    if (nightBus) nightBus.gain.setTargetAtTime(night ? 1 : 0, t, night ? 1.2 : 0.05);
     muffle.frequency.setTargetAtTime(outside ? 420 : 18000, t, 0.25);
   }
+  // ---- night sounds
+  function buildNight() {
+    if (nightBus) return;
+    nightBus = ac.createGain(); nightBus.gain.value = 0; nightBus.connect(muffle);
+    // the hum: two detuned low saws through a low-pass, slowly swelling, plus a sub sine
+    const g = ac.createGain(); g.gain.value = 0.0; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140; lp.Q.value = 3;
+    for (const f of [41.2, 41.9]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); }
+    const sub = ac.createOscillator(); sub.frequency.value = 55; const sg = ac.createGain(); sg.gain.value = 0.5; sub.connect(sg); sg.connect(lp); sub.start();
+    const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.0035; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+    g.gain.value = 0.006; lp.connect(g); g.connect(nightBus); drone = g;
+  }
+  function whisper(t0) {
+    const d = 1.2 + Math.random() * 1.8, ang = Math.random() * Math.PI * 2, r = 0.7 + Math.random() * 1.6, L = ac.listener;
+    const lx = L.positionX ? L.positionX.value : 0, lz = L.positionZ ? L.positionZ.value : 1.45, ly = L.positionY ? L.positionY.value : 1.7;
+    const p = SPACE.panner(ac, { x: lx + Math.cos(ang) * r, y: ly + (Math.random() - 0.5) * 0.4, z: lz + Math.sin(ang) * r, ref: 0.8, roll: 1.4 });
+    const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+    const g = ac.createGain(); g.gain.setValueAtTime(0, t0);
+    const bands = [0, 1].map(k => { const b = ac.createBiquadFilter(), bg = ac.createGain(); b.type = 'bandpass'; b.Q.value = 6; bg.gain.value = k ? 0.6 : 1; hp.connect(b); b.connect(bg); bg.connect(g); return b; });
+    s.connect(hp); g.connect(p); p.connect(nightBus); g.connect(revIn);
+    let t = t0 + 0.05;
+    while (t < t0 + d) {
+      const syl = 0.12 + Math.random() * 0.14, vw = VOW[Math.random() * VOW.length | 0], a = 0.05 + Math.random() * 0.05;
+      bands.forEach((b, i) => b.frequency.setTargetAtTime(vw[i + 1] * 1.1, t, 0.02));
+      g.gain.setTargetAtTime(a, t, 0.03); g.gain.setTargetAtTime(0.002, t + syl * 0.7, 0.04);
+      t += syl + (Math.random() < 0.25 ? 0.15 : 0);
+    }
+    g.gain.setTargetAtTime(0, t, 0.05); s.start(t0, Math.random() * 0.5); s.stop(t + 0.4);
+  }
+  function knocks(t0) {
+    const n = 2 + (Math.random() * 3 | 0), gap = 0.32 + Math.random() * 0.2, x = (Math.random() - 0.5) * 10;
+    const p = SPACE.panner(ac, { x, y: 1.2, z: -9.8, ref: 1.5, roll: 0.8 });
+    const out = ac.createGain(); out.gain.value = 1; out.connect(p); p.connect(nightBus); out.connect(revIn); out.connect(revIn);
+    for (let i = 0; i < n; i++) { const t = t0 + i * gap * (0.9 + Math.random() * 0.2); note(out, 85 + Math.random() * 20, t, 0.14, 0.09, 'sine', 0.6); hiss(out, t, 0.06, 0.12, 260, 1.2, 'lowpass'); }
+  }
   return {
+    night(on) { night = on; if (built) { if (on) buildNight(); nextWhisper = ac.currentTime + 4 + Math.random() * 6; nextKnock = ac.currentTime + 9 + Math.random() * 10; apply(); } },
+    hush(on) { hush = on ? 0 : 1; apply(true); },
     start() { wanted = true; },
     _bus: () => ({ machBus, voiceBus, master }),   // for tests
     setEnabled(on) { enabled = on; apply(true); },
@@ -288,11 +360,16 @@ const AMBI = (() => {
     // called every frame with World.audioScene()
     update(scene) {
       if (!wanted || !scene) return;
-      if (!built) { if (!build(scene)) return; apply(); }
+      if (!built) { if (!build(scene)) return; if (night) this.night(true); apply(); }
       if (ac.state !== 'running') return;
       SPACE.listen(ac, scene.cam, scene.outside);
       if (!enabled) return;
       const now = ac.currentTime, ahead = now + 0.2;
+      if (night) {
+        if (now > nextWhisper) { nextWhisper = now + 5 + Math.random() * 12; whisper(now + 0.05); }
+        if (now > nextKnock) { nextKnock = now + 14 + Math.random() * 20; knocks(now + 0.05); }
+        return;
+      }
       for (const m of machines) {
         if (m.next < now - 0.3) m.next = now + Math.random() * 0.5;   // after a pause (hidden tab etc.)
         while (m.next < ahead) m.next += (m.src.kind === 'pin' ? pinStep : cabStep)(m, m.next);

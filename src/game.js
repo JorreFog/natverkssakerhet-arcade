@@ -84,12 +84,100 @@ const SFX = window.SFX = {
   cheer(k) { noise(0.9, 0.12 + 0.12 * k, 900, 2600); tone(1600, 0.35, 'sine', 0.03 * k, 0.15, 900); tone(1900, 0.3, 'sine', 0.025 * k, 0.35, 700); },
   visitor() { tone(660, 0.08, 'triangle', 0.05); tone(880, 0.12, 'triangle', 0.05, 0.09); },
   zap() { tone(1800, 0.08, 'sawtooth', 0.02, 0, -1200); },
-  bump() { tone(990, 0.05, 'square', 0.025); tone(1320, 0.2, 'square', 0.025, 0.05); }
+  bump() { tone(990, 0.05, 'square', 0.025); tone(1320, 0.2, 'square', 0.025, 0.05); },
+  // 03:00: the power dies with a heavy "klonk"; 04:00: it comes back with a rising hum
+  klonk() { tone(62, 0.5, 'square', 0.16, 0, -30); tone(118, 0.18, 'sawtooth', 0.08, 0.01, -60); noise(0.12, 0.6, 1800, 700); noise(0.35, 0.25, 400, 120, 0.05); tone(50, 1.1, 'sine', 0.12, 0.08, -15); },
+  powerOn() { tone(50, 0.9, 'sawtooth', 0.05, 0, 70); tone(100, 0.9, 'square', 0.03, 0.05, 140); noise(0.08, 0.5, 2500, 1500, 0.85); tone(880, 0.1, 'square', 0.03, 0.9); },
+  // the doorman's scream at night: detuned saws through a shaky formant, rising then collapsing, plus a noise rasp
+  scream() {
+    if (!SET.sound) return; const ac = audioCtx(); if (!ac) return;
+    try {
+      const t = ac.currentTime, d = 1.7, out = ac.createGain(), sh = ac.createWaveShaper(), cu = new Float32Array(512);
+      for (let i = 0; i < 512; i++) { const x = i / 255.5 - 1; cu[i] = Math.tanh(x * 3); } sh.curve = cu;
+      const f1 = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.Q.value = 4; f2.Q.value = 6;
+      f1.frequency.setValueAtTime(700, t); f1.frequency.linearRampToValueAtTime(1100, t + 0.5); f1.frequency.linearRampToValueAtTime(500, t + d);
+      f2.frequency.setValueAtTime(2300, t); f2.frequency.linearRampToValueAtTime(2900, t + 0.6); f2.frequency.linearRampToValueAtTime(1600, t + d);
+      const mix = ac.createGain(); mix.connect(sh); sh.connect(f1); sh.connect(f2); f1.connect(out); f2.connect(out);
+      out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.5, t + 0.08); out.gain.setValueAtTime(0.5, t + d * 0.6); out.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      out.connect(ac.destination);
+      const vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 13; vg.gain.value = 38; vib.connect(vg);
+      [0, 7, -11, 19].forEach((dt, i) => {
+        const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sawtooth';
+        const f0 = 330 + dt * 3; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 2.2, t + 0.45); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + d);
+        vg.connect(o.frequency); g.gain.value = 0.25; o.connect(g); g.connect(mix); o.start(t); o.stop(t + d + 0.05);
+      });
+      vib.start(t); vib.stop(t + d + 0.05);
+      noise(d * 0.9, 0.35, 3200, 900); tone(45, 1.2, 'square', 0.12, 0.05, -20);
+    } catch (e) { }
+  }
 };
 
 // ---------- game state ----------
 const G = { mode: 'title', course: SET.course, qs: [], i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, coins: 5, used: 0, diff: 'hard', maxWrong: 10, deadline: 0, t0: 0, answered: false, hint: false, order: [], log: [], last: null, wrongRun: 0, visitorAt: -1 };
 let NOW = 0, dlgOpen = false, timerId = 0, lastTick = -1;
+
+// ---------- 03:00-04:00 Swedish time: "Klockan tre" ----------
+// The clock is always Europe/Stockholm (not the computer's time zone). Test hooks: &clock=02:59:50 (a simulated Swedish
+// clock that then runs in real time) and #t=night (straight into the night: the clock is set to 03:10).
+const STHLM = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const sthlmSecs = ms => { const p = {}; for (const x of STHLM.formatToParts(new Date(ms))) p[x.type] = +x.value || 0; return (p.hour % 24) * 3600 + p.minute * 60 + p.second; };
+const NIGHT = { off: 0, on: false, checkT: -9, name: '' };
+{
+  const c = /[#&?]clock=(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(location.hash + location.search);
+  const target = c ? (+c[1] * 3600 + +c[2] * 60 + (+c[3] || 0)) : /#t=night/.test(location.hash) ? 3 * 3600 + 600 : null;
+  if (target != null) NIGHT.off = ((((target - sthlmSecs(Date.now())) % 86400) + 86400) % 86400) * 1000;
+}
+const clockNow = () => Date.now() + NIGHT.off;
+const isNightTime = () => Math.floor(sthlmSecs(clockNow()) / 3600) === 3;
+const clockStr = () => { const s = sthlmSecs(clockNow()); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60); };
+// the name the player typed for the highscore, if any (stays on this computer: only drawn on canvases / set as textContent)
+function nightName() {
+  const byTs = (a, b) => (b.ts || b.sent || 0) - (a.ts || a.sent || 0);
+  const cands = [SET.name].concat(LS.get('scores', []).slice().sort(byTs).map(x => x.name), LS.get('pending', []).slice().sort(byTs).map(x => x.name));
+  for (const c of cands) { const n = c ? cleanName(c) : ''; if (n && n !== 'ANONYM') return n; }
+  return '';
+}
+function nightTexts(n) {
+  const T = ['VI SER DIG', 'DU SKULLE HA SOVIT', 'VARFÖR ÄR DU FORTFARANDE VAKEN', 'KLOCKAN ÄR INTE DET DU TROR', 'FRÅGA 51', 'VÄND DIG INTE OM', 'DU ÄR KVAR', '03:00', 'VI VÄNTAR', 'ALLA TITTAR PÅ DIG'].map(t => ({ t }));
+  if (n) [n + '. VI VET ATT DU ÄR VAKEN', n + ' ÄR KVAR', 'GÅ HEM ' + n, n + '?', 'VI SER DIG ' + n, 'VARFÖR ÄR DU VAKEN ' + n].forEach(t => T.push({ t, name: true }));
+  return T;
+}
+function nightLine() {
+  const n = NIGHT.name;
+  return pick(n ? [n + '. DU SKULLE HA SOVIT.', 'VI VET ATT DU ÄR VAKEN, ' + n + '.', n + ' ÄR KVAR. ' + n + ' ÄR ALLTID KVAR.', 'GÅ HEM, ' + n + '. KLOCKAN ÄR INTE DET DU TROR.']
+    : ['DU SKULLE HA SOVIT.', 'KLOCKAN ÄR INTE DET DU TROR.', 'VI SER DIG. VI HAR ALLTID SETT DIG.', 'FRÅGA 51 VÄNTAR.']);
+}
+function setNight(on, instant) {
+  if (NIGHT.on === on) return;
+  NIGHT.on = on; A.night = on; NIGHT.name = nightName();
+  document.body.classList.toggle('night', on);
+  $('#night-clock').textContent = '';
+  World.setNight(on, { instant, texts: nightTexts(NIGHT.name) });
+  MUSIC.night(on, instant); AMBI.night(on);
+  if (!instant) { if (on) SFX.klonk(); else SFX.powerOn(); }
+  if (on) { clearTimeout(bubT); $('#bubble').classList.remove('on'); $('#vbubble').classList.remove('on'); }
+  VOICE.reset(on);
+  MIR.last = '';
+}
+// a voice that now and then says the player's name at night (Web Speech; silent if missing or no voices)
+const VOICE = {
+  next: 0, log: [],
+  reset(on) { this.next = NOW + (/[#&]voice=(\d+)/.test(location.hash) ? +/[#&]voice=(\d+)/.exec(location.hash)[1] : 40 + Math.random() * 50); if (!on) this.stop(); },
+  stop() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { } },
+  tick() {
+    if (!NIGHT.on || !NIGHT.name || NOW < this.next) return;
+    this.next = NOW + 40 + Math.random() * 50;
+    if (!SET.sound || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    try {
+      const n = NIGHT.name.toLowerCase(), txt = pick([n + '...', n + '. vakna inte.', n + '... ' + n + '...', 'vi ser dig, ' + n + '.']);
+      const u = new SpeechSynthesisUtterance(txt), vs = speechSynthesis.getVoices() || [];
+      u.lang = 'sv-SE'; u.voice = vs.find(v => /^sv/i.test(v.lang)) || vs[0] || null; u.pitch = 0.1; u.rate = 0.55; u.volume = 0.35;
+      const e = { txt, at: Date.now(), voice: u.voice ? u.voice.name : null, started: false };
+      u.onstart = () => { e.started = true; }; this.log.push(e);
+      speechSynthesis.speak(u);
+    } catch (e) { }
+  }
+};
 const mouse = { x: 0, y: 0, cx: -1, cy: -1 };
 
 function view(v) { document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v)); }
@@ -169,6 +257,7 @@ const LINES_LVL = [null, 'Hrm. Skärp dig.', 'Jag har ögonen på dig.', 'Du gå
 const LINES_BAD = [['Mm.', 'Fel.', 'Nja...', 'Läs på.'], ['Igen?', 'Fel. Igen.', 'Tss.'], ['Skärpning!', 'Allvarligt?', 'Suck.'], ['FEL!', 'Vad håller du på med?!', 'Nej nej NEJ!'], ['GRRR!', 'JAG VARNAR DIG!', 'FEL IGEN?!'], ['RAAAH!', 'DU ÄR SÅ NÄRA NU!', 'EN TILL. BARA EN TILL!']];
 let bubT = 0;
 function say(txt, mad) {
+  if (NIGHT.on) return;   // no speech bubbles at night
   const b = $('#bubble'); b.firstElementChild.textContent = txt; b.classList.toggle('mad', !!mad); b.classList.add('on');
   clearTimeout(bubT); bubT = setTimeout(() => b.classList.remove('on'), 2600);
 }
@@ -235,6 +324,7 @@ function next() {
 // ---------- thrown out ----------
 function throwOut() {
   if (G.mode !== 'cut') return;
+  if (NIGHT.on) return nightOut();
   closeDlg(true); hud();
   $('#screen').classList.add('off'); A.screenOff = true;
   World.crowdEvent('out', {});
@@ -250,6 +340,22 @@ function throwOut() {
     SFX.out();
     setTimeout(() => { if (World.isOutside()) { $('#out-ui').classList.add('on'); SFX.sad(); } }, 2300);
   }, 2250);
+}
+// thrown out at night: the doorman rushes at you screaming, black, a line, then the result (no street scene)
+function nightOut() {
+  closeDlg(true); hud(); $('#bubble').classList.remove('on');
+  $('#screen').classList.add('off'); A.screenOff = true;
+  const bo = $('#blackout'), msg = $('#blackout p');
+  const at = (ms, fn) => setTimeout(() => { if (G.mode === 'cut') fn(); }, ms);
+  at(450, () => { A.charge = NOW; A.nightCharge = true; SFX.scream(); });
+  at(450 + 1000, () => { bo.className = 'on'; msg.textContent = ''; MUSIC.hush(true); AMBI.hush(true); });
+  at(450 + 1000 + 2600, () => { msg.textContent = nightLine(); bo.className = 'on msg'; });
+  at(450 + 1000 + 2600 + 4200, () => {
+    A.charge = -1; A.nightCharge = false; A.screenOff = false; $('#screen').classList.remove('off');
+    bo.className = 'on fade'; setTimeout(() => { bo.className = ''; }, 1400);
+    MUSIC.hush(false); AMBI.hush(false);
+    finish('out');
+  });
 }
 function backInside() {
   World.outside(false); MUSIC.outside(false); AMBI.outside(false); document.body.classList.remove('outside'); $('#out-ui').classList.remove('on');
@@ -389,9 +495,10 @@ const cleanName = s => Array.from(String(s).replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S}
 // Resultat som sparats lokalt men aldrig kom fram (t.ex. stoppade av en äldre namnregel eller
 // för många försök från samma nätverk) skickas om en gång när online-listan har hämtats.
 // Testlägen (#t=…) skickar aldrig, utom med &post (bara för Playwright-tester som mockar workern).
-const hsTestBlock = () => /#t=/.test(location.hash) && !/[#&]post\b/.test(location.hash);
+const TEST_HASH = /#t=|[#&]clock=/;   // testlägen, också den simulerade klockan
+const hsTestBlock = () => TEST_HASH.test(location.hash) && !/[#&]post\b/.test(location.hash);
 function hsResend() {
-  if (!HS_API || /#t=/.test(location.hash) || !HS.list) return;
+  if (!HS_API || TEST_HASH.test(location.hash) || !HS.list) return;
   const have = new Set(HS.list.map(s => s.id).concat(LS.get('pending', []).map(p => p.id)));
   const done = new Set(LS.get('resent', []));
   const todo = LS.get('scores', []).filter(s => s.id && !have.has(s.id) && !done.has(s.id) && Date.now() - (s.ts || 0) < 14 * 864e5 && !(G.last && G.last.id === s.id));
@@ -621,6 +728,7 @@ function renderSettings() {
     <div class="setrow"><span>Kamerarörelse</span><div class="opts">${tg('cam', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>Nollställ (${esc(COURSES[SET.course].short)})</span><div class="opts"><button class="btn sm mg" data-reset="scores">HIGHSCORE</button><button class="btn sm mg" data-reset="stat">FRÅGESTATISTIK</button></div></div>
     <div class="note">Piltangenter flyttar markeringen och Enter väljer, överallt. 1–4 eller A–D svarar direkt · H pratar med Rickard · M ljud (effekter, maskiner, prat) · N musik.</div>
+    <div class="note credit-cc">Nattmusik (03:00–04:00): "Gathering Darkness" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/</div>
     <div class="row"><button class="btn yl" id="b-menu">KLAR</button></div>`;
 }
 function toTitle() { fillTicker(); titleSel(0); G.mode = 'title'; clearInterval(timerId); A.lvl = 0; A.screenOff = false; $('#screen').classList.remove('off'); World.crowdEvent('reset', {}); view('title'); hud(); }
@@ -743,7 +851,7 @@ function wrapText(x, str, maxW) { const out = []; let line = ''; for (const w of
 function drawMirror(force) {
   if (!MIR.c) { MIR.c = document.createElement('canvas'); MIR.c.width = 870; MIR.c.height = 600; MIR.x = MIR.c.getContext('2d'); World.setMirror(MIR.c); }
   const v = document.querySelector('.view.on'), id = v ? v.id : '', x = MIR.x;
-  const sig = id + '|' + (id === 'v-quiz' ? $('#q-time').textContent + $('#q-ans').className + G.i + G.answered + $('#q-fb').className : (v ? v.textContent.length : 0)) + (A.screenOff ? 'off' : '');
+  const sig = (NIGHT.on ? 'N' : '') + id + '|' + (id === 'v-quiz' ? $('#q-time').textContent + $('#q-ans').className + G.i + G.answered + $('#q-fb').className : (v ? v.textContent.length : 0)) + (A.screenOff ? 'off' : '');
   if (!force && sig === MIR.last && id !== 'v-title') return; MIR.last = sig;
   const g = x.createRadialGradient(435, 270, 50, 435, 300, 520); g.addColorStop(0, '#0e1a38'); g.addColorStop(1, '#03050c');
   x.fillStyle = g; x.fillRect(0, 0, 870, 600);
@@ -779,6 +887,7 @@ function drawMirror(force) {
     const txt = v.innerText.replace(h2 ? h2.textContent : '', '').split('\n').map(s => s.trim()).filter(Boolean);
     for (const t of txt) { for (const l of wrapText(x, t, 820)) { if (y > 570) break; x.fillText(l, 22, y); y += 30; } }
   }
+  if (NIGHT.on) { x.globalCompositeOperation = 'multiply'; x.fillStyle = '#b8484a'; x.fillRect(0, 0, 870, 600); x.globalCompositeOperation = 'source-over'; }
   World.mirrorDirty();
 }
 
@@ -814,6 +923,8 @@ let lastF = 0, hoverCheck = 0, lastBlur = 0;
 function frame(ms) {
   const t = ms / 1000, dt = Math.min(0.05, Math.max(0, t - lastF)); lastF = t; NOW = t;
   A.musicLevel = MUSIC.level();
+  if (t - NIGHT.checkT > 0.25) { NIGHT.checkT = t; const nt = isNightTime(); if (nt !== NIGHT.on) setNight(nt, false); if (NIGHT.on) $('#night-clock').textContent = clockStr(); }
+  VOICE.tick();
   try { AMBI.update(World.audioScene()); } catch (e) { }
   // the rare song: the Opensuse visitor comes in and dances until it ends
   const rare = MUSIC.rarePlaying(); if (rare || A.dance) { World.visitorDance(rare); A.dance = rare; }
@@ -863,6 +974,7 @@ function boot() {
   if (!playable(SET.course) && playable(DEF_COURSE)) SET.course = DEF_COURSE;
   A.course = null; setCourse(SET.course); toTitle();
   MUSIC.setVolume(SET.mvol); MUSIC.setEnabled(SET.music); AMBI.setVolume(SET.avol); AMBI.setEnabled(SET.ambi && SET.sound);
+  setNight(isNightTime(), true);
   addEventListener('mousemove', e => { if (KB.el && Math.abs(e.movementX) + Math.abs(e.movementY) > 6) kbClear(); mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; mouse.cx = e.clientX; mouse.cy = e.clientY; });
   const firstGesture = () => { audioCtx(); MUSIC.start(); AMBI.start(); removeEventListener('pointerdown', firstGesture); removeEventListener('keydown', firstGesture); };
   addEventListener('pointerdown', firstGesture); addEventListener('keydown', firstGesture);
@@ -878,7 +990,7 @@ function boot() {
     if (b.dataset.pick) return pickDiff(b.dataset.pick);
     if (b.dataset.course) return pickCourse(b.dataset.course);
     if (b.dataset.hsc) { SFX.click(); return openScores(G.last && G.last.ts, b.dataset.hsc); }
-    if (b.dataset.tg) { SET[b.dataset.tg] = !SET[b.dataset.tg]; saveSet(); SFX.click(); if (b.dataset.tg === 'music') MUSIC.setEnabled(SET.music); if (b.dataset.tg === 'ambi' || b.dataset.tg === 'sound') AMBI.setEnabled(SET.ambi && SET.sound); renderSettings(); return hud(); }
+    if (b.dataset.tg) { SET[b.dataset.tg] = !SET[b.dataset.tg]; saveSet(); SFX.click(); if (!SET.sound) VOICE.stop(); if (b.dataset.tg === 'music') MUSIC.setEnabled(SET.music); if (b.dataset.tg === 'ambi' || b.dataset.tg === 'sound') AMBI.setEnabled(SET.ambi && SET.sound); renderSettings(); return hud(); }
     if (b.dataset.avol) { SET.avol = Math.max(0, Math.min(1, Math.round((SET.avol + 0.1 * +b.dataset.avol) * 10) / 10)); saveSet(); AMBI.setVolume(SET.avol); SFX.click(); return renderSettings(); }
     if (b.dataset.vol) { SET.mvol = Math.max(0, Math.min(1, Math.round((SET.mvol + 0.1 * +b.dataset.vol) * 10) / 10)); saveSet(); MUSIC.setVolume(SET.mvol); SFX.click(); return renderSettings(); }
     if (b.dataset.hsd) { HS.diff = b.dataset.hsd; SFX.click(); return renderScores(G.last && G.last.ts); }
@@ -900,7 +1012,7 @@ function boot() {
       case 'b-save': return saveScore();
       case 'b-resend': SFX.click(); return hsSend(G.last);
       case 'b-share': return share();
-      case 'b-sound': SET.sound = !SET.sound; saveSet(); AMBI.setEnabled(SET.ambi && SET.sound); SFX.click(); return hud();
+      case 'b-sound': SET.sound = !SET.sound; saveSet(); if (!SET.sound) VOICE.stop(); AMBI.setEnabled(SET.ambi && SET.sound); SFX.click(); return hud();
       case 'b-music': SET.music = !SET.music; saveSet(); MUSIC.setEnabled(SET.music); return hud();
       case 'b-quit': SFX.click(); return $('#confirm').classList.add('on');
       case 'b-quit-no': SFX.click(); return $('#confirm').classList.remove('on');
@@ -931,7 +1043,7 @@ function boot() {
       if (kbMove(step)) { e.preventDefault(); SFX.click(); return; }
     }
     if ((k === 'enter' || k === ' ') && KB.el && KB.el.classList.contains('kb') && kbButtons().includes(KB.el)) { const b = KB.el; kbClear(); b.click(); return; }
-    if (k === 'm') { SET.sound = !SET.sound; saveSet(); AMBI.setEnabled(SET.ambi && SET.sound); return hud(); }
+    if (k === 'm') { SET.sound = !SET.sound; saveSet(); if (!SET.sound) VOICE.stop(); AMBI.setEnabled(SET.ambi && SET.sound); return hud(); }
     if (k === 'n') { SET.music = !SET.music; saveSet(); MUSIC.setEnabled(SET.music); return hud(); }
     if (dlgOpen) {
       if (k === 'escape') return closeDlg();
@@ -966,9 +1078,11 @@ function boot() {
 }
 
 // test hook: file.html#t=play | wrongN | rightN | rick | pay | save | result | outs | scores | settings | visitor | cameo | course | diff
-//   | machine (kameran på hela maskinen)  (&diff=extreme &course=krypto; &post = får skicka till highscore-workern, bara för tester som mockar den)
+//   | machine (kameran på hela maskinen) | night (natten direkt, klockan 03:10, titelskärmen)
+//   &clock=02:59:50 (simulerad svensk klocka som sedan tickar)  &voice=N (nattrösten första gången efter N s)  (&diff=extreme &course=krypto; &post = får skicka till highscore-workern, bara för tester som mockar den)
 const ERRS = [];
 window.addEventListener('error', e => ERRS.push(String(e.message || e)));
+window.NIGHT_TEST = { state: () => ({ on: NIGHT.on, k: World.nightK(), clock: clockStr(), name: NIGHT.name, voice: VOICE.log.slice() }) };
 function testHook() {
   if (/report/.test(location.hash)) setTimeout(() => {
     const a = new Audio();
@@ -984,7 +1098,7 @@ function testHook() {
     if (m[1] === 'diff') showDiff();
     // the whole machine from the side (screenshots of both cabinets from the same angle)
     if (m[1] === 'machine') { document.body.classList.add('cine'); World.cine({ from: [1.45, 1.85, 3.15], to: [1.45, 1.85, 3.15], look: [0, 1.25, 0], lookTo: [0, 1.25, 0], dur: 1 }); }
-    if (!['title', 'scores', 'settings', 'tut', 'course', 'diff', 'machine'].includes(m[1])) startGame(/cameo|crowd/.test(m[1]) ? { volt: true, pelle: true } : null);
+    if (!['title', 'scores', 'settings', 'tut', 'course', 'diff', 'machine', 'night'].includes(m[1])) startGame(/cameo|crowd/.test(m[1]) ? { volt: true, pelle: true } : null);
     const wrong = (N) => { for (let i = 0; i < N; i++) { answer((G.order.indexOf(0) + 1) % 4); if (G.mode === 'play' && i < N - 1) next(); } };
     const right = (N) => { for (let i = 0; i < N; i++) { answer(G.order.indexOf(0)); if (i < N - 1) next(); } };
     if (m[1] === 'wrong') wrong(n);

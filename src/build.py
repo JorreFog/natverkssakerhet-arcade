@@ -47,8 +47,11 @@ def chance(f):  # "06.chance5.mp3" = only in 5 % of the rounds through the playl
     m = re.search(r"\.chance(\d+)\.mp3$", f)
     return int(m.group(1)) / 100 if m else 1
 music = "".join(f'<script type="text/plain" class="music-b64" data-chance="{chance(f)}">{b64(os.path.relpath(f, here))}</script>\n' for f in songs)
+# 03:00-04:00: "Gathering Darkness" (Kevin MacLeod, CC BY 4.0) on repeat, deliberately low bitrate (32 kbit/s mono 22.05 kHz).
+# Made from the git-ignored original with:  ffmpeg -i docs/gathering-darkness-original-320k.mp3 -ac 1 -ar 22050 -b:a 32k src/night/gathering-darkness-32k.mp3
+night = f'<script type="text/plain" id="night-b64">{b64("night/gathering-darkness-32k.mp3")}</script>'
 html = rd("template.html")
-for key, val in (("__PS2P__", b64("fonts/ps2p.woff2")), ("__VT323__", b64("fonts/vt323.woff2")), ("__MUSIC__", music),
+for key, val in (("__PS2P__", b64("fonts/ps2p.woff2")), ("__VT323__", b64("fonts/vt323.woff2")), ("__MUSIC__", music), ("__NIGHT__", night),
                  ("/*__BUNDLE__*/", safe(bundle)), ("/*__SPRITES__*/", safe(rd("sprites.js"))), ("/*__AUDIO__*/", safe(rd("audio.js"))),
                  ("/*__COURSES__*/", "const COURSES = " + json.dumps(courses, ensure_ascii=False) + ";"), ("/*__GAME__*/", safe(rd("game.js"))), ("/*__QUESTIONS__*/", safe(qs))):
     assert key in html, key
@@ -56,4 +59,4 @@ for key, val in (("__PS2P__", b64("fonts/ps2p.woff2")), ("__VT323__", b64("fonts
 out = os.path.join(here, "..", "index.html")                      # GitHub Pages
 open(out, "w", encoding="utf8").write(html)
 open(os.path.join(here, "..", "Natverkssakerhet-Arcade.html"), "w", encoding="utf8").write(html)   # local copy (git-ignored)
-print(f"OK: {n} frågor (" + ", ".join(f"{k} {v}" for k, v in counts.items()) + f"), 3D-bundle {len(bundle)//1024} kB, musik {len(songs)} låtar {len(music)//1024} kB, totalt {len(html)//1024} kB -> {os.path.normpath(out)}")
+print(f"OK: {n} frågor (" + ", ".join(f"{k} {v}" for k, v in counts.items()) + f"), 3D-bundle {len(bundle)//1024} kB, musik {len(songs)} låtar {len(music)//1024} kB, nattmusik {len(night)//1024} kB, totalt {len(html)//1024} kB -> {os.path.normpath(out)}")

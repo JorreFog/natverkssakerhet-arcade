@@ -231,12 +231,27 @@ body[data-course=krypto] .blink{color:#8fbfb4}
 #tut .row{margin-top:16px}
 #dim{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 35%,rgba(0,0,0,0) 30%,rgba(0,0,0,.55) 100%);opacity:0;transition:opacity .5s;pointer-events:none;z-index:9}
 #dim.on{opacity:1}
+
+/* ---------- 03:00-04:00 (body.night): dark, red-tinted but readable; black screen + a line when thrown out ---------- */
+#nveil{position:absolute;inset:0;z-index:47;pointer-events:none;display:none;background:radial-gradient(ellipse at 50% 45%,#c25a5c 0%,#9a3a3e 70%,#5a1418 100%);mix-blend-mode:multiply}
+body.night #nveil{display:block}
+body.night .hud,body.night #rick-tag,body.night #dlg,body.night #tut{filter:saturate(.35) sepia(.5) hue-rotate(-30deg) brightness(.7)}
+body.night .hudbox{border-color:#4a1418;background:rgba(8,0,2,.8)}
+#blackout{position:fixed;inset:0;background:#000;z-index:80;display:none;align-items:center;justify-content:center;transition:opacity 1.2s}
+#blackout.on{display:flex} #blackout.fade{opacity:0}
+#blackout p{font-family:'PS2P';font-size:calc(22px*var(--k));line-height:2;letter-spacing:2px;color:#a89a9a;max-width:min(1100px,86vw);text-align:center;opacity:0;transition:opacity 1.4s;margin:0}
+#blackout.msg p{opacity:1}
+#nightcredit{position:fixed;left:10px;bottom:6px;z-index:9;font-family:'VT';font-size:15px;color:rgba(170,100,100,.6);display:none;pointer-events:none}
+#night-clock{position:fixed;right:14px;bottom:8px;z-index:9;font-family:'PS2P';font-size:calc(14px*var(--k));color:rgba(255,40,30,.55);display:none;pointer-events:none;letter-spacing:2px}
+body.night #nightcredit,body.night #night-clock{display:block}
+.credit-cc{font-size:19px;margin-top:10px}
 </style>
 </head>
 <body>
 <canvas id="scene"></canvas>
 <div id="screen"><div id="defocus"></div><div class="inner">
   <div id="tint"></div>
+  <div id="nveil"></div>
   <!-- TITLE -->
   <div class="view on" id="v-title">
     <canvas id="logo" width="290" height="168"></canvas>
@@ -307,8 +322,12 @@ body[data-course=krypto] .blink{color:#8fbfb4}
   <div id="tut-n"></div><h3 id="tut-h"></h3><div id="tut-t"></div>
   <div class="row" style="justify-content:space-between"><button class="btn sm" id="tut-skip">HOPPA ÖVER</button><span><button class="btn sm" id="tut-prev">◀ TILLBAKA</button> <button class="btn sm yl" id="tut-next">NÄSTA ▶</button></span></div>
 </div></div>
+<div id="blackout"><p></p></div>
+<div id="nightcredit">Musik: "Gathering Darkness" Kevin MacLeod (incompetech.com) · CC BY 4.0 · creativecommons.org/licenses/by/4.0/</div>
+<div id="night-clock"></div>
 <div id="loading">LADDAR ARKADHALLEN...</div>
 __MUSIC__
+__NIGHT__
 <script>
 /*__BUNDLE__*/
 </script>

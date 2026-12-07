@@ -28,6 +28,10 @@ Du väljer kurs innan nivåvalet (**STARTA SPELET**) eller byter med **BYT KURS*
 - Efter rundan får du resultat per område och en genomgång av alla fel, och kan spara i highscore och dela på Discord.
 - Frågor du missat kommer tillbaka i senare rundor tills du kan dem.
 
+### Klockan tre
+
+Mellan **03:00 och 04:00 svensk tid** (Europe/Stockholm, oavsett datorns tidszon) slocknar belysningen i hallen. Alla med ansikte får svarta ögon med en röd prick och öppna, svarta munnar, samlas runt dig och stirrar. Ingen hejar eller skrattar. I stället för spellistan går "Gathering Darkness" på repeat (medvetet lågupplöst, 32 kbit/s mono), maskinerna och pratet tystnar, och hallen fylls av påhittade sigill, texter som ändras när du tittar bort, röda ögon i mörkret, brus på de andra maskinerna, dimma och viskningar. Har du sparat ett namn i highscore på den här datorn dyker det upp i texterna (och ibland viskas det, om webbläsaren har talsyntes). Namnet lämnar aldrig datorn. Blir du utkastad under natten rusar dörrvakten fram, skärmen blir svart, och sedan kommer resultatet som vanligt. Poängen påverkas inte. 04:00 är allt som vanligt igen. Musik och ljudeffekter följer inställningarna.
+
 **Styrning:** mus, eller piltangenter + Enter. **1–2** väljer kurs, **1–4** nivå. **1–4** / **A–D** svarar, **H** Rickard, **M** ljudeffekter, **N** musik.
 
 Highscore sparas både i din webbläsare och på en gemensam online-lista med alla spelares resultat, en lista per kurs (och filter per nivå). Frågestatistiken sparas bara i din webbläsare. Hur online-listan fungerar och sätts upp står i [`worker/README.md`](worker/README.md).
@@ -45,6 +49,7 @@ Spelet är en enda fristående fil, `index.html`. Källorna ligger i `src/`:
 | `sprites.js` | Pixelfigurerna |
 | `game.js` | Spellogiken |
 | `audio.js` | 3D-ljud: musiken från väggarnas högtalare, maskinljud och prat från där de står i hallen |
+| `night/gathering-darkness-32k.mp3` | Nattlåten 03:00–04:00 (omkodad från originalet med kommandot i `build.py`; originalet ligger git-ignorerat i `docs/`) |
 | `music/*.mp3` | Låtarna i hallen – lägg till eller ta bort filer och bygg om. `NN.chanceX.mp3` är bara med i X % av varven (Daniel Nukem-låten: 5 %, då dansar Opensuse-besökaren) |
 | `template.html` | Sidan |
 
@@ -58,6 +63,8 @@ ARCADE_DEV=1 python3 build.py   # under utveckling: tillåter färre (kurser und
 node --test ../highscore/   # tester för highscore-kontrollen, add-score och workern
 ```
 
-Testkrokar i adressen: `#t=course`, `#t=diff`, `#t=machine` (kameran på hela maskinen) och de gamla (`#t=play`, `#t=save` …), plus `&course=krypto` och `&diff=extreme`. Testlägen skickar aldrig till online-listan, utom med `&post` (bara för tester som mockar workern).
+Testkrokar i adressen: `#t=course`, `#t=diff`, `#t=machine` (kameran på hela maskinen) och de gamla (`#t=play`, `#t=save` …), plus `&course=krypto` och `&diff=extreme`. Natten: `#t=night` (direkt in i natten, klockan 03:10, titelskärmen) och `&clock=02:59:50` (simulerad svensk klocka som sedan tickar i realtid, går att kombinera med de andra, t.ex. `#t=play&clock=03:59:50` eller bara `#clock=02:59:50`), `&voice=5` (nattrösten första gången efter 5 s i stället för 40–90 s). Testlägen (även `&clock=`) skickar aldrig till online-listan, utom med `&post` (bara för tester som mockar workern).
 
 Fonter: Press Start 2P och VT323 (SIL Open Font License).
+
+Nattmusik: "Gathering Darkness" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/
