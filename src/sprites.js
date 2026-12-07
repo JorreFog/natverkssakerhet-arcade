@@ -27,6 +27,13 @@ const SPR = (() => {
   }
   const pxW = (str, s) => { let w = 0; for (const ch of String(str).toUpperCase()) w += WIDE[ch] ? 6 : 4; return (w - 1) * (s || 1); };
 
+  // ---------- 03:00-04:00 (see game.js NIGHT): black eyes with a small red dot, mouths open and black ----------
+  // NIGHT 0..1 comes from the world (follows the lights); eyes switch at 0.5, mouths open from 0.5 to 1
+  let NIGHT = 0;
+  const NRED = '#ff1a10', mouthK = () => Math.max(0, Math.min(1, (NIGHT - 0.5) * 2));
+  const nightEyes = (R, eyes, d) => { for (const [x, y, w, h, dx, dy] of eyes) { R(x, y, w, h, '#000'); R(x + dx, y + dy, d || 1, d || 1, NRED); } };
+  const nightMouth = (R, x, y, w, h0, h1) => { const h = h0 + Math.round((h1 - h0) * mouthK()); R(x, y, w, h, '#000'); R(x + 1, y + h, w - 2, 1, '#000'); };
+
   function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = false; return { c, x, w, h }; }
 
   // ---------- outline + coloured rim light (the "HD-2D" sprite finish) ----------
@@ -107,7 +114,8 @@ const SPR = (() => {
     c.fillStyle = 'rgba(50,35,28,.28)'; c.fillRect(27 + hx + ox, 19 + hy + oy, 18, 8);
     const blink = (t % 4.3) < 0.14 && lvl < 4;
     const look = lvl >= 2 ? 0 : ((t % 11) > 8 ? -1 : (t % 11) > 5.5 ? 1 : 0);
-    if (blink) { R(30 + hx, 14 + hy, 4, 1, sk2); R(38 + hx, 14 + hy, 4, 1, sk2); }
+    if (NIGHT > 0.5) nightEyes(R, [[29 + hx, 12 + hy, 5, 4, 2, 2], [37 + hx, 12 + hy, 5, 4, 2, 2]]);
+    else if (blink) { R(30 + hx, 14 + hy, 4, 1, sk2); R(38 + hx, 14 + hy, 4, 1, sk2); }
     else {
       R(30 + hx, 13 + hy, 4, 2, '#fff'); R(38 + hx, 13 + hy, 4, 2, '#fff');
       R(31 + look + hx, 13 + hy, 2, 2, '#101010'); R(39 + look + hx, 13 + hy, 2, 2, '#101010');
@@ -118,7 +126,8 @@ const SPR = (() => {
     else if (lvl === 1) { R(29 + hx, 10 + hy, 4, 1, BR); R(33 + hx, 11 + hy, 2, 1, BR); R(37 + hx, 11 + hy, 2, 1, BR); R(39 + hx, 10 + hy, 4, 1, BR); }
     else { const th = lvl >= 4 ? 2 : 1; R(28 + hx, 9 + hy, 3, th, BR); R(31 + hx, 10 + hy, 2, th, BR); R(33 + hx, 11 + hy, 2, th, BR); R(37 + hx, 11 + hy, 2, th, BR); R(39 + hx, 10 + hy, 2, th, BR); R(41 + hx, 9 + hy, 3, th, BR); }
     R(35 + hx, 14 + hy, 2, 5, sk2);
-    if (lvl === 0) { R(32 + hx, 22 + hy, 8, 1, '#7a3b2a'); }
+    if (NIGHT > 0.5) nightMouth(R, 31 + hx, 20 + hy, 10, 2, 6);
+    else if (lvl === 0) { R(32 + hx, 22 + hy, 8, 1, '#7a3b2a'); }
     else if (lvl === 1) { R(32 + hx, 22 + hy, 8, 1, '#7a3b2a'); R(31 + hx, 23 + hy, 1, 1, '#7a3b2a'); R(40 + hx, 23 + hy, 1, 1, '#7a3b2a'); }
     else if (lvl <= 3) { R(31 + hx, 21 + hy, 10, 3, '#5a1a14'); R(32 + hx, 21 + hy, 8, 2, '#fff'); R(32 + hx, 22 + hy, 8, 1, '#c9c9c9'); R(35 + hx, 21 + hy, 1, 2, '#999'); R(38 + hx, 21 + hy, 1, 2, '#999'); }
     else { const op = lvl === 5 ? (Math.floor(t * 8) & 1) : 0; R(31 + hx, 20 + hy, 10, 5 + op, '#3a0d0d'); R(32 + hx, 20 + hy, 8, 1, '#fff'); R(33 + hx, 23 + hy + op, 6, 1, '#d55'); }
@@ -192,12 +201,14 @@ const SPR = (() => {
     c.globalAlpha = 0.22; K(38, 28 + hy, 26, 10, '#3c2d23'); c.globalAlpha = 1;
     K(36, 13 + hy, 30, 2, SK2);
     K(34, 15 + hy, 34, 3, '#000'); K(36, 15 + hy, 14, 9, '#07070b'); K(53, 15 + hy, 14, 9, '#07070b'); K(37, 23 + hy, 12, 1, '#000'); K(54, 23 + hy, 12, 1, '#000');
-    const gp = (t % 3.4) / 0.5;
-    if (gp < 1) { const gx = Math.round(gp * 9); K(37 + gx, 17 + hy, 2, 1, '#fff'); K(36 + gx, 18 + hy, 2, 1, '#cfe'); K(54 + gx, 17 + hy, 2, 1, '#fff'); K(53 + gx, 18 + hy, 2, 1, '#cfe'); }
+    const gp = NIGHT > 0.5 ? 9 : (t % 3.4) / 0.5;
+    if (NIGHT > 0.5) { K(42, 18 + hy, 2, 2, NRED); K(59, 18 + hy, 2, 2, NRED); }
+    else if (gp < 1) { const gx = Math.round(gp * 9); K(37 + gx, 17 + hy, 2, 1, '#fff'); K(36 + gx, 18 + hy, 2, 1, '#cfe'); K(54 + gx, 17 + hy, 2, 1, '#fff'); K(53 + gx, 18 + hy, 2, 1, '#cfe'); }
     else { K(38, 17 + hy, 3, 1, '#2a2a3a'); K(55, 17 + hy, 3, 1, '#2a2a3a'); }
     K(49, 22 + hy, 4, 6, SK2); K(49, 27 + hy, 5, 1, '#b07b58');
     const grin = paid || t - st.grinT < 1.4;
-    if (grin) { K(43, 30 + hy, 15, 3, '#5a2a1a'); K(44, 30 + hy, 13, 2, '#fff'); K(58, 29 + hy, 2, 1, '#5a2a1a'); K(42, 29 + hy, 1, 1, '#5a2a1a'); }
+    if (NIGHT > 0.5) { const h = 3 + Math.round(6 * mouthK()); K(43, 29 + hy, 15, h, '#000'); K(44, 29 + hy + h, 13, 1, '#000'); }
+    else if (grin) { K(43, 30 + hy, 15, 3, '#5a2a1a'); K(44, 30 + hy, 13, 2, '#fff'); K(58, 29 + hy, 2, 1, '#5a2a1a'); K(42, 29 + hy, 1, 1, '#5a2a1a'); }
     else { K(44, 31 + hy, 12, 1, '#5a2a1a'); K(56, 30 + hy, 2, 1, '#5a2a1a'); K(58, 29 + hy, 1, 1, '#5a2a1a'); }
     finish(s, [255, 90, 190], [90, 200, 255], null, st.hover);
   }
@@ -238,9 +249,10 @@ const SPR = (() => {
       R(23 + ar, 33 + y0, 6, 21, T2); R(23 + ar, 54 + y0, 6, 5, SK);
       R(22, 26 + y0, 6, 6, SK2);
       R(17, 9 + y0, 15, 18, SK); R(31, 15 + y0, 3, 4, SK); R(32, 19 + y0, 1, 1, SK2);
-      R(28, 14 + y0, 2, 2, '#111'); R(29, 21 + y0, 3, 1, '#6a2a1a');
+      if (NIGHT > 0.5) { nightEyes(R, [[27, 13 + y0, 3, 3, 1, 1]]); nightMouth(R, 28, 20 + y0, 4, 2, 4); }
+      else { R(28, 14 + y0, 2, 2, '#111'); R(29, 21 + y0, 3, 1, '#6a2a1a'); }
       hairSide(R, P, y0);
-      if (P.glasses) { R(26, 13 + y0, 6, 3, '#111'); R(27, 14 + y0, 4, 1, '#6ad'); }
+      if (P.glasses && NIGHT <= 0.5) { R(26, 13 + y0, 6, 3, '#111'); R(27, 14 + y0, 4, 1, '#6ad'); }
       R(21, 18 + y0, 3, 4, SK2);
     } else {
       const back = view === 'back';
@@ -308,6 +320,12 @@ const SPR = (() => {
   function face(R, P, act, t, hx, hy) {
     const X = (v) => v + hx, Y = (v) => v + hy;
     const blink = (t % 3.7) < 0.12;
+    if (NIGHT > 0.5) {
+      nightEyes(R, [[X(18), Y(15), 4, 3, 1, 1], [X(26), Y(15), 4, 3, 2, 1]]);
+      nightMouth(R, X(20), Y(21), 8, 2, 5);
+      R(X(23), Y(18), 2, 3, P.skin[1]);
+      return;
+    }
     if (act === 'laugh' || act === 'cheer') {
       R(X(18), Y(16), 4, 1, '#222'); R(X(26), Y(16), 4, 1, '#222'); R(X(18), Y(15), 1, 1, '#222'); R(X(21), Y(15), 1, 1, '#222'); R(X(26), Y(15), 1, 1, '#222'); R(X(29), Y(15), 1, 1, '#222');
       R(X(20), Y(20), 8, 5, '#5a1a14'); R(X(20), Y(20), 8, 1, '#fff'); R(X(22), Y(23), 4, 2, '#d55');
@@ -433,13 +451,15 @@ const SPR = (() => {
     if (act === 'cheer') { R(4, 14 + y0, 4, 8, Y); R(32, 14 + y0, 4, 8, Y); R(4, 14 + y0, 4, 2, Y3); R(32, 14 + y0, 4, 2, Y3); }
     else { const w2 = act === 'walk' ? (Math.floor(t * 9) & 1) : 0; R(5, 25 + y0 + w2, 4, 6, Y2); R(31, 25 + y0 - w2, 4, 6, Y2); }
     if (view === 'back') { R(17, 18 + y0, 6, 2, Y2); R(19, 20 + y0, 2, 8, '#ff9f1c'); }
-    else if (view === 'side') { R(24, 19 + y0, 4, 5, '#111'); R(25, 19 + y0, 1, 1, '#fff'); R(28, 27 + y0, 3, 1, '#6a3a10'); }
+    else if (view === 'side') { R(24, 19 + y0, 4, 5, '#111'); R(25, 19 + y0, 1, 1, NIGHT > 0.5 ? NRED : '#fff'); R(28, 27 + y0, 3, 1, '#6a3a10'); }
     else {
-      const blink = (t % 3.1) < 0.12;
-      if (blink) { R(12, 22 + y0, 5, 1, '#111'); R(23, 22 + y0, 5, 1, '#111'); }
+      const blink = (t % 3.1) < 0.12 && NIGHT <= 0.5;
+      if (NIGHT > 0.5) { nightEyes(R, [[12, 19 + y0, 5, 6, 2, 2], [23, 19 + y0, 5, 6, 2, 2]]); nightMouth(R, 16, 26 + y0, 8, 2, 4); }
+      else if (blink) { R(12, 22 + y0, 5, 1, '#111'); R(23, 22 + y0, 5, 1, '#111'); }
       else if (act === 'laugh') { R(12, 21 + y0, 5, 1, '#111'); R(11, 22 + y0, 1, 1, '#111'); R(17, 22 + y0, 1, 1, '#111'); R(23, 21 + y0, 5, 1, '#111'); R(22, 22 + y0, 1, 1, '#111'); R(28, 22 + y0, 1, 1, '#111'); }
       else { R(12, 19 + y0, 5, 6, '#111'); R(23, 19 + y0, 5, 6, '#111'); R(13, 20 + y0, 2, 2, '#fff'); R(24, 20 + y0, 2, 2, '#fff'); R(15, 23 + y0, 1, 1, '#6af'); R(26, 23 + y0, 1, 1, '#6af'); }
-      if (act === 'laugh' || act === 'cheer') { R(17, 27 + y0, 6, 3, '#6a1a10'); R(18, 29 + y0, 4, 1, '#ff7a7a'); }
+      if (NIGHT > 0.5) { }
+      else if (act === 'laugh' || act === 'cheer') { R(17, 27 + y0, 6, 3, '#6a1a10'); R(18, 29 + y0, 4, 1, '#ff7a7a'); }
       else { R(17, 28 + y0, 2, 1, '#6a3a10'); R(19, 29 + y0, 2, 1, '#6a3a10'); R(21, 28 + y0, 2, 1, '#6a3a10'); }
       // belly patch with bolt
       R(15, 31 + y0, 10, 6, '#fff2c0'); R(20, 31 + y0, 2, 2, '#ff9f1c'); R(18, 33 + y0, 3, 1, '#ff9f1c'); R(19, 34 + y0, 2, 2, '#ff9f1c');
@@ -477,9 +497,11 @@ const SPR = (() => {
       // full beard
       R(12, 26 + y0, 24, 8, BE); R(14, 33 + y0, 20, 3, BE); R(17, 35 + y0, 14, 2, BE); R(12, 22 + y0, 3, 5, BE); R(33, 22 + y0, 3, 5, BE);
       const laugh = act === 'laugh' || act === 'cheer';
-      if (laugh) { R(19, 28 + y0, 10, 4, '#5a1a14'); R(20, 28 + y0, 8, 1, '#fff'); } else R(20, 29 + y0, 8, 2, '#7a3a2a');
+      if (NIGHT > 0.5) nightMouth(R, 19, 27 + y0, 10, 3, 6);
+      else if (laugh) { R(19, 28 + y0, 10, 4, '#5a1a14'); R(20, 28 + y0, 8, 1, '#fff'); } else R(20, 29 + y0, 8, 2, '#7a3a2a');
       R(22, 22 + y0, 5, 5, '#e8a07a'); R(23, 23 + y0, 2, 2, '#f6c4a2');                                   // round nose
-      if ((t % 3.3) < 0.12) { R(17, 20 + y0, 4, 1, '#222'); R(28, 20 + y0, 4, 1, '#222'); }
+      if (NIGHT > 0.5) nightEyes(R, [[17, 18 + y0, 4, 4, 2, 1], [28, 18 + y0, 4, 4, 1, 1]]);
+      else if ((t % 3.3) < 0.12) { R(17, 20 + y0, 4, 1, '#222'); R(28, 20 + y0, 4, 1, '#222'); }
       else { R(18, 18 + y0, 3, 4, '#fff'); R(28, 18 + y0, 3, 4, '#fff'); R(19, 19 + y0, 2, 3, '#2a4a8a'); R(28, 19 + y0, 2, 3, '#2a4a8a'); }
       R(16, 16 + y0, 6, 2, BE); R(27, 16 + y0, 6, 2, BE);
     } else { R(12, 14 + y0, 24, 18, BE); }
@@ -493,6 +515,7 @@ const SPR = (() => {
   // the rare visitor: light-brown side-swept hair, fair skin, blue eyes, charcoal blazer over a light blue shirt
   const VISITOR = { skin: ['#f3cdb0', '#dcaa8a'], hair: '#7a5634', hair2: '#5e4026', style: 6, top: ['#2c2d36', '#1c1d24'], pants: '#25262e', shoe: '#141414', blazer: true, shirt: '#b8d2ee', eyes: '#4f7fb8', stubble: true, glasses: false, stripe: null, hood: false, height: 1.06 };
 
-  return { pxText, pxW, mk, finish, doorman, rickard, person, drawPerson, label, thrown, FONT, VISITOR, volt, pelle };
+  const setNight = k => { NIGHT = k; }, night = () => NIGHT;
+  return { setNight, night, pxText, pxW, mk, finish, doorman, rickard, person, drawPerson, label, thrown, FONT, VISITOR, volt, pelle };
 })();
 window.SPR = SPR;
