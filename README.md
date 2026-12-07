@@ -50,7 +50,7 @@ Spelet är en enda fristående fil, `index.html`. Källorna ligger i `src/`:
 | `game.js` | Spellogiken |
 | `audio.js` | 3D-ljud: musiken från väggarnas högtalare, maskinljud och prat från där de står i hallen |
 | `night/gathering-darkness-32k.mp3` | Nattlåten 03:00–04:00 (omkodad från originalet med kommandot i `build.py`; originalet ligger git-ignorerat i `docs/`) |
-| `music/*.mp3` | Låtarna i hallen – lägg till eller ta bort filer och bygg om. `NN.chanceX.mp3` är bara med i X % av varven (Daniel Nukem-låten: 5 %, då dansar Opensuse-besökaren) |
+| `music/*.mp3` | Låtarna i hallen (07 är "Heaven Takes You Home", N64-cover) – lägg till eller ta bort filer och bygg om. `NN.chanceX.mp3` är bara med i X % av varven (Daniel Nukem-låten: 5 %, då dansar Opensuse-besökaren) |
 | `template.html` | Sidan |
 
 Online-highscore: `highscore/` (kontroll av resultat, används av både worker och GitHub Action), `worker/` (Cloudflare Worker) och `.github/workflows/`.
