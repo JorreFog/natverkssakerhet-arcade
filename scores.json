@@ -196,6 +196,21 @@
   "ts": 1794328965103
  },
  {
+  "id": "mxg9ao9bc71sl9ar",
+  "course": "krypto",
+  "name": "CHRIS:)",
+  "diff": "extreme",
+  "reason": "done",
+  "score": 6750,
+  "right": 48,
+  "wrong": 2,
+  "coins": 0,
+  "time": 1800,
+  "best": 22,
+  "date": "2026-12-09",
+  "ts": 1796828516501
+ },
+ {
   "id": "mwj2x6lt7kivaa3z",
   "name": "BOB",
   "diff": "hard",
