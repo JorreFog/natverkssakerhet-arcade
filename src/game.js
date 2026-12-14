@@ -32,7 +32,7 @@ const pick = a => a[Math.random() * a.length | 0];
 const pad = (n, l) => String(n).padStart(l || 2, '0');
 const fmtT = s => pad(Math.floor(s / 60)) + ':' + pad(Math.floor(s % 60));
 
-let SET = Object.assign({ diff: 'hard', course: DEF_COURSE, sound: true, music: true, mvol: 0.55, ambi: true, avol: 0.5, crt: true, cam: true, name: '' }, LS.get('set', {}));
+let SET = Object.assign({ diff: 'hard', course: DEF_COURSE, sound: true, music: true, mvol: 0.55, ambi: true, avol: 0.5, crt: true, cam: true, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), name: '' }, LS.get('set', {}));
 if (!DIFFS[SET.diff]) SET.diff = 'hard';
 if (!COURSES[SET.course]) SET.course = DEF_COURSE;
 const saveSet = () => LS.set('set', SET);
@@ -200,6 +200,7 @@ function hud() {
   $('#b-music').textContent = SET.music ? '♪ PÅ' : '♪ AV';
   $('#b-quit').style.display = G.mode === 'play' ? '' : 'none';
   document.body.classList.toggle('nocrt', !SET.crt);
+  document.body.classList.toggle('calm', !!SET.calm); if (World.calm !== !!SET.calm) World.setCalm(SET.calm);
   A.camOn = SET.cam;
   A.camFreeze = TS.on;
 }
@@ -583,7 +584,7 @@ function drawLogo(t) {
     x.globalAlpha = 1;
     x.fillStyle = P.sky[2]; for (let y = ly + 26; y < hz; y++) if (((y + Math.floor(t * 6)) % 8 + 8) % 8 < Math.max(1, Math.round((y - ly - 20) / 9))) x.fillRect(lx - 2, y, 60, 1);
   } else {
-  for (const s0 of LG.stars) if (Math.sin(t * 2 + s0[2]) > -0.5) { x.fillStyle = s0[2] > 5 ? '#fff' : '#8a7ac0'; x.fillRect(s0[0] | 0, s0[1] | 0, 1, 1); }
+  for (const s0 of LG.stars) if (SET.calm || Math.sin(t * 2 + s0[2]) > -0.5) { x.fillStyle = s0[2] > 5 ? '#fff' : '#8a7ac0'; x.fillRect(s0[0] | 0, s0[1] | 0, 1, 1); }
   // striped synthwave sun
   for (let y = -R; y < 6; y++) {
     const yy = sy + y; if (yy >= hz) break;
@@ -726,6 +727,7 @@ function renderSettings() {
     <div class="setrow"><span>Ljudeffekter</span><div class="opts">${tg('sound', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>CRT-effekt (scanlines)</span><div class="opts">${tg('crt', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>Kamerarörelse</span><div class="opts">${tg('cam', 'PÅ', 'AV')}</div></div>
+    <div class="setrow"><span>Lugnt läge (inget blinkar, blixtrar eller skakar)</span><div class="opts">${tg('calm', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>Nollställ (${esc(COURSES[SET.course].short)})</span><div class="opts"><button class="btn sm mg" data-reset="scores">HIGHSCORE</button><button class="btn sm mg" data-reset="stat">FRÅGESTATISTIK</button></div></div>
     <div class="note">Piltangenter flyttar markeringen och Enter väljer, överallt. 1–4 eller A–D svarar direkt · H pratar med Rickard · M ljud (effekter, maskiner, prat) · N musik.</div>
     <div class="note credit-cc">Nattmusik (03:00–04:00): "Gathering Darkness" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/</div>
@@ -1079,7 +1081,7 @@ function boot() {
 
 // test hook: file.html#t=play | wrongN | rightN | rick | pay | save | result | outs | scores | settings | visitor | cameo | course | diff
 //   | machine (kameran på hela maskinen) | night (natten direkt, klockan 03:10, titelskärmen)
-//   &clock=02:59:50 (simulerad svensk klocka som sedan tickar)  &voice=N (nattrösten första gången efter N s)  (&diff=extreme &course=krypto; &post = får skicka till highscore-workern, bara för tester som mockar den)
+//   &clock=02:59:50 (simulerad svensk klocka som sedan tickar)  &voice=N (nattrösten första gången efter N s)  (&diff=extreme &course=krypto &calm[=0]; &post = får skicka till highscore-workern, bara för tester som mockar den)
 const ERRS = [];
 window.addEventListener('error', e => ERRS.push(String(e.message || e)));
 window.NIGHT_TEST = { state: () => ({ on: NIGHT.on, k: World.nightK(), clock: clockStr(), name: NIGHT.name, voice: VOICE.log.slice() }) };
@@ -1092,6 +1094,7 @@ function testHook() {
   const m = /#t=([a-z]+)(\d*)/.exec(location.hash); if (!m) return;
   const was = SET.sound; SET.sound = false; const n = +m[2] || 0;
   const d = /diff=([a-z]+)/.exec(location.hash); if (d && DIFFS[d[1]]) SET.diff = d[1];
+  if (/[&#]calm/.test(location.hash)) { SET.calm = !/calm=0/.test(location.hash); hud(); }   // &calm / &calm=0: Lugnt läge på/av i testet
   const co = /course=([a-z]+)/.exec(location.hash); if (co && playable(co[1])) setCourse(co[1]);   // &course=krypto (sparas bara om testet sparar SET, t.ex. #t=save, som med &diff)
   const run = () => {
     if (m[1] === 'course') showCourse('diff');

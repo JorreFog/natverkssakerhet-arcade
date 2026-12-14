@@ -599,10 +599,12 @@ function buildHall() {
     arch.rotation.z = Math.PI / 2; arch.rotation.y = Math.PI / 2; arch.position.y = 1.25; g.add(arch);
     const grill = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.5), std({ map: T.grill })); grill.position.set(0, 0.45, 0.31); g.add(grill);
     L.juke = new THREE.PointLight(0xff8a52, 3, 4, 2); L.juke.position.set(-5.0, 1.4, -7.6); s.add(L.juke);
+    let jkCalm = false;
     ANIM.push(t => {
+      if (W.calm) { if (jkCalm) return; jkCalm = true; t = 0; } else jkCalm = false;
       for (let y = 0; y < 32; y++) { a.fillStyle = `hsl(${(y * 12 + t * 120) % 360},90%,${55 + (y % 3) * 6}%)`; a.fillRect(0, y, 32, 1); }
       a.fillStyle = 'rgba(0,0,0,.5)'; for (let x = 3; x < 32; x += 6) a.fillRect(x, 0, 2, 32);
-      archT.needsUpdate = true; L.juke.color.setHSL((t * 0.33) % 1, 0.8, 0.6);
+      archT.needsUpdate = true; L.juke.color.setHSL(W.calm ? 0.06 : (t * 0.33) % 1, 0.8, 0.6);
     });
     OBST.push([-6, -8.2, -5, -7.0]);
   }
@@ -1272,6 +1274,7 @@ function frameNight(t, dt) {
     const u = t - N.flick.t0, SEQ = [0.0, 0.09, 0.22, 0.3, 0.55, 0.62, 0.68, 1.15];   // toggles
     let st = 1; for (const s of SEQ) if (u >= s) st ^= 1;
     if (u >= 1.25) { N.k = N.flick.on ? 1 : 0; N.flick = null; }
+    else if (W.calm) N.k = N.flick.on ? u / 1.25 : 1 - u / 1.25;   // calm: a smooth fade, no flicker
     else N.k = N.flick.on ? (st ? 0.55 : 1) * (u > 1.15 ? 1 : 1) : (st ? 0 : 0.85);
     if (!N.flick && N.on) N.lightsOut = t;
   }
@@ -1284,10 +1287,10 @@ function frameNight(t, dt) {
   F.uNight.value = N.k;
   N.red.intensity = 1.5 * N.k; N.red.position.copy(camera.position).add(V3(0, 0.5, 0.2));
   // glitch jerks every few seconds
-  if (show && t > N.nextGlitch) { N.nextGlitch = t + 4 + NRAND() * 9; N.glitch = 1; W.shake(0.25); const vis = N.dec.filter(d => d.m.visible && d.kind === 'text'); if (vis.length) { const d = pick(vis); scrawl(d.c, nightText(d.text), (t * 1000) | 0); d.t.needsUpdate = true; } }
+  if (show && t > N.nextGlitch) { N.nextGlitch = t + 4 + NRAND() * 9; N.glitch = W.calm ? 0 : 1; W.shake(0.25); const vis = N.dec.filter(d => d.m.visible && d.kind === 'text'); if (vis.length) { const d = pick(vis); scrawl(d.c, nightText(d.text), (t * 1000) | 0); d.t.needsUpdate = true; } }
   N.glitch = Math.max(0, N.glitch - dt * 6); F.uGlitch.value = show ? N.glitch : 0;
   // the far tube
-  const tf = (Math.sin(t * 43) > 0.6 || Math.sin(t * 7.1) > 0.9) ? 0.05 : (Math.sin(t * 2.1) > 0.97 ? 0 : 1);
+  const tf = W.calm ? 0.6 : (Math.sin(t * 43) > 0.6 || Math.sin(t * 7.1) > 0.9) ? 0.05 : (Math.sin(t * 2.1) > 0.97 ? 0 : 1);
   N.tubeL.intensity = show ? 2.6 * tf : 0; N.tube.material.color.setRGB(2.2 * tf, 3 * tf, 2.6 * tf);
   if (!show) return;
   camera.updateMatrixWorld(); N.fr = N.fr || new THREE.Frustum();
@@ -1299,8 +1302,8 @@ function frameNight(t, dt) {
     const a = t - s.t0;
     if (s.ph === 'wait') { if (a > s.wait && lit < 11) { const sl = nightSlot(['back', 'back', 'left', 'right', 'front', 'floor', 'floor', 'ceil']); s.m.position.copy(sl.p); s.m.rotation.set(sl.rx, sl.ry, sl.rx ? NRAND() * 6.28 : (NRAND() - 0.5) * 0.4); const sc = 1.0 + NRAND() * 1.1; s.m.scale.set(sc, sc, 1); if (sl.rx) s.m.position.y += 0; else s.m.position.addScaledVector(V3(Math.sin(sl.ry), 0, Math.cos(sl.ry)), 0.02); s.ph = 'in'; s.t0 = t; s.hold = 2 + NRAND() * 4; s.m.visible = true; } continue; }
     let k = 0;
-    if (s.ph === 'in') { k = clamp(a / 1.4, 0, 1) * (0.6 + 0.4 * (NRAND() < 0.7 ? 1 : 0)); if (a > 1.4) { s.ph = 'hold'; s.t0 = t; } }
-    else if (s.ph === 'hold') { k = 0.85 + 0.15 * Math.sin(a * 5 + s.cell); if (a > s.hold) { s.ph = 'out'; s.t0 = t; } }
+    if (s.ph === 'in') { k = clamp(a / 1.4, 0, 1) * (W.calm || NRAND() < 0.7 ? 1 : 0.6); if (a > 1.4) { s.ph = 'hold'; s.t0 = t; } }
+    else if (s.ph === 'hold') { k = W.calm ? 0.9 : 0.85 + 0.15 * Math.sin(a * 5 + s.cell); if (a > s.hold) { s.ph = 'out'; s.t0 = t; } }
     else if (s.ph === 'out') { k = 1 - a / 2; if (a > 2) { s.ph = 'wait'; s.t0 = t; s.wait = 0.4 + NRAND() * 3; s.m.visible = false; } }
     s.m.material.color.setRGB(1.3 * k, 0.12 * k, 0.06 * k);
   }
@@ -1316,7 +1319,7 @@ function frameNight(t, dt) {
       d.seen = t;
     }
     d.m.visible = !d.hidden;
-    const pulse = d.kind === 'text' ? 0.8 + 0.2 * Math.sin(t * 1.3 + d.id) : 0.75;
+    const pulse = d.kind === 'text' ? (W.calm ? 0.9 : 0.8 + 0.2 * Math.sin(t * 1.3 + d.id)) : 0.75;
     d.m.material.color.setRGB(0.9 * pulse, 0.07 * pulse, 0.05 * pulse);
   }
   // ---- eyes open in the dark, blink, follow the player a little, close and move on
@@ -1324,9 +1327,10 @@ function frameNight(t, dt) {
     const a = t - e.t0;
     if (e.ph === 'wait') { if (a > e.wait) { const free = EYE_SPOTS.filter(p => !N.eyes.some(o => o.spot === p)); e.spot = pick(free); e.base = V3(...e.spot); e.ph = 'open'; e.t0 = t; e.life = 3 + NRAND() * 6; e.m.visible = true; } continue; }
     let open = 1;
-    if (e.ph === 'open') { open = clamp(a / 0.35, 0, 1); if (a > 0.35) { e.ph = 'stare'; e.t0 = t; } }
-    else if (e.ph === 'stare') { open = ((a % 3.1) < 0.12) ? 0.1 : 1; if (a > e.life) { e.ph = 'close'; e.t0 = t; } }
-    else { open = 1 - clamp(a / 0.3, 0, 1); if (a > 0.3) { e.ph = 'wait'; e.t0 = t; e.wait = 1 + NRAND() * 5; e.spot = null; e.m.visible = false; continue; } }
+    const eo = W.calm ? 1.2 : 0.35;
+    if (e.ph === 'open') { open = clamp(a / eo, 0, 1); if (a > eo) { e.ph = 'stare'; e.t0 = t; } }
+    else if (e.ph === 'stare') { open = !W.calm && (a % 3.1) < 0.12 ? 0.1 : 1; if (a > e.life) { e.ph = 'close'; e.t0 = t; } }
+    else { open = 1 - clamp(a / (W.calm ? 1 : 0.3), 0, 1); if (a > (W.calm ? 1 : 0.3)) { e.ph = 'wait'; e.t0 = t; e.wait = 1 + NRAND() * 5; e.spot = null; e.m.visible = false; continue; } }
     const toCam = camera.position.clone().sub(e.base); toCam.y = 0; toCam.normalize();
     e.m.position.copy(e.base).addScaledVector(V3(-toCam.z, 0, toCam.x), clamp((camera.position.x - e.base.x) * 0.04, -0.12, 0.12));
     e.m.quaternion.copy(camQ); e.m.scale.set(1, Math.max(0.05, open), 1);
@@ -1343,7 +1347,7 @@ function frameNight(t, dt) {
   // ---- mist
   for (const f of N.fog) { f.t.offset.x += f.sp * dt * f.dir; f.t.offset.y += f.sp * 0.6 * dt; f.m.material.opacity = 0.32 * N.k; }
   // ---- marquees on the other machines get garbled one by one
-  if (t - (N.lastMarq || 0) > 0.6 && L.bgCabs) { N.lastMarq = t; garbleMarquee(pick(L.bgCabs)); }
+  if (t - (N.lastMarq || 0) > (W.calm ? 6 : 0.6) && L.bgCabs) { N.lastMarq = t; garbleMarquee(pick(L.bgCabs)); }
 }
 // decals: above the machines on the back wall, at eye height and up on the side walls; never on top of each other
 function decalSlot(kinds) {
@@ -1385,7 +1389,7 @@ function buildStreet() {
   for (const x of [-3.2, 3.2]) {
     const c = cv(32, 24); const t = tex(c, { clamp: true, nomip: true });
     const win = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3), std({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 1.5 })); win.position.set(x, 1.6, 0.01); s.add(win);
-    ANIM.push(tt => { if (cur !== street) return; const f = Math.floor(tt * 4); for (let y = 0; y < 24; y++) { c.x.fillStyle = `hsl(${(x > 0 ? 180 : 300) + Math.sin(tt + y * 0.2) * 30},70%,${12 + (y > 14 ? 6 : 0)}%)`; c.x.fillRect(0, y, 32, 1); } for (let i = 0; i < 3; i++) { c.x.fillStyle = '#05030a'; c.x.fillRect(3 + i * 10, 8, 6, 16); c.x.fillStyle = `hsl(${(f * 40 + i * 90) % 360},90%,60%)`; c.x.fillRect(4 + i * 10, 9, 4, 3); } c.x.fillStyle = '#05030a'; c.x.fillRect(15, 0, 2, 24); c.x.fillRect(0, 11, 32, 1); t.needsUpdate = true; });
+    ANIM.push(tt => { if (cur !== street) return; if (W.calm) tt = 1; const f = Math.floor(tt * 4); for (let y = 0; y < 24; y++) { c.x.fillStyle = `hsl(${(x > 0 ? 180 : 300) + Math.sin(tt + y * 0.2) * 30},70%,${12 + (y > 14 ? 6 : 0)}%)`; c.x.fillRect(0, y, 32, 1); } for (let i = 0; i < 3; i++) { c.x.fillStyle = '#05030a'; c.x.fillRect(3 + i * 10, 8, 6, 16); c.x.fillStyle = `hsl(${(f * 40 + i * 90) % 360},90%,60%)`; c.x.fillRect(4 + i * 10, 9, 4, 3); } c.x.fillStyle = '#05030a'; c.x.fillRect(15, 0, 2, 24); c.x.fillRect(0, 11, 32, 1); t.needsUpdate = true; });
     const sill = box(2.0, 0.08, 0.15, std({ color: 0x2a1a22 })); sill.position.set(x, 0.92, 0.07); s.add(sill);
   }
   // sign
@@ -1624,10 +1628,13 @@ function autoFocus(def) {
 }
 // how blurry the (DOM) game screen should look, in CSS pixels
 W.screenBlur = () => { const d = 1.3, r = M.dof.uniforms.uRange.value; const coc = clamp(Math.abs(d - CAM.focus) / (r * d) - 0.12, 0, 1); return coc * M.dof.uniforms.uMaxR.value * px * 0.8; };
-W.shake = (a) => { CAM.shake = Math.max(CAM.shake, a); };
+// calm mode (setting "Lugnt läge"): nothing blinks, flickers, flashes or shakes; light levels hold steady
+W.calm = false;
+W.setCalm = (on) => { W.calm = !!on; calmScr = ''; if (on) { CAM.shake = 0; M.final && (M.final.uniforms.uFlash.value = 0); } };
+W.shake = (a) => { if (W.calm) return; CAM.shake = Math.max(CAM.shake, a); };
 W.mouse = (x, y) => { CAM.mx = x; CAM.my = y; };
 W.pointer = (x, y) => { CAM.px = x; CAM.py = y; };
-W.flash = (col, k) => { M.final.uniforms.uFlashC.value.set(col); M.final.uniforms.uFlash.value = k; };
+W.flash = (col, k) => { if (W.calm) return; M.final.uniforms.uFlashC.value.set(col); M.final.uniforms.uFlash.value = k; };
 W.outside = (on) => { cur = on ? street : hall; };
 W.isOutside = () => cur === street;
 W.pick = (cx, cy) => {
@@ -1641,7 +1648,7 @@ W.pick = (cx, cy) => {
   return a > 40 ? 'rickard' : null;
 };
 
-let lastSpriteF = -1;
+let lastSpriteF = -1, calmScr = '';
 W.frame = (t, dt) => {
   clock.t = t;
   const A = GS();
@@ -1701,17 +1708,17 @@ function frameHall(t, dt, A) {
   M.dof.uniforms.uRange.value = 2.2; M.dof.uniforms.uMaxR.value = 2.2;
   M.final.uniforms.uFade.value = 1;
   // ---- lights + neon flicker
-  const fl = (Math.sin(t * 31) > 0.985 || Math.sin(t * 7.3) > 0.995) ? 0.35 : 1;
-  L.neonL.intensity = 9 * (0.85 + 0.15 * Math.sin(t * 2.3)) * fl; L.tubeM.material.color.setRGB(4 * fl, 0.94 * fl, 2.67 * fl);
-  L.neonR.intensity = 9 * (0.9 + 0.1 * Math.sin(t * 1.7 + 2));
-  L.signArcade.material.color.setScalar(Math.sin(t * 40) > 0.97 && Math.floor(t * 0.7) % 5 === 0 ? 0.8 : 3.2);
+  const CA = W.calm, fl = !CA && (Math.sin(t * 31) > 0.985 || Math.sin(t * 7.3) > 0.995) ? 0.35 : 1;
+  L.neonL.intensity = 9 * (CA ? 0.92 : 0.85 + 0.15 * Math.sin(t * 2.3)) * fl; L.tubeM.material.color.setRGB(4 * fl, 0.94 * fl, 2.67 * fl);
+  L.neonR.intensity = 9 * (CA ? 0.95 : 0.9 + 0.1 * Math.sin(t * 1.7 + 2));
+  L.signArcade.material.color.setScalar(!CA && Math.sin(t * 40) > 0.97 && Math.floor(t * 0.7) % 5 === 0 ? 0.8 : 3.2);
   // screen glow follows the quiz feedback
-  const gk = A.glow && t - A.glowT < 0.9 ? 1 - (t - A.glowT) / 0.9 : 0;
+  const gk = !CA && A.glow && t - A.glowT < 0.9 ? 1 - (t - A.glowT) / 0.9 : 0;
   const base = L.scrBase || (L.scrBase = new THREE.Color(W.course === 'krypto' ? 0x7aa8b0 : 0x6fa8ff)), gc = new THREE.Color(A.glow || '#ffffff');
   L.scrLight.color.copy(base).lerp(gc, gk); L.scrLight.intensity = A.screenOff ? 0.15 : 1.4 + gk * 3;
   const sm = L.cab.userData.scr.material; if (sm.emissiveMap) { sm.emissive.set(0xffffff).lerp(gc, gk * 0.5); sm.emissiveIntensity = A.screenOff ? 0.02 : 0.95; } else sm.emissive.copy(new THREE.Color(0x0a1630)).lerp(gc, gk * 0.6);
   // music-reactive speakers
-  const lv = A.musicLevel || 0;
+  const lv = CA ? 0 : A.musicLevel || 0;
   for (const s of L.speakers) { s.cone.scale.setScalar(1 + lv * 0.25); s.tw.scale.setScalar(1 + lv * 0.12); }
   // ---- player cabinet: buttons, joystick, marquee
   const ud = L.cab.userData;
@@ -1720,8 +1727,9 @@ function frameHall(t, dt, A) {
   ud.joy.rotation.z = -jd * 0.35 + Math.sin(t * 0.9) * 0.02;
   if (Math.floor(t * 12) !== lastSpriteF) (ud.kind === 'krypto' ? drawMarqueeK : drawMarquee)(t, A);
   for (const [i, wh] of (ud.wheels || []).entries()) wh.rotation.z = (i ? -1 : 1) * (t * 0.25 + (t - A.marqT < 1.6 ? (t - A.marqT) * 2.5 : 0));
-  if (ud.glow) ud.glow.intensity = (A.screenOff ? 0.08 : 0.25) * (Math.sin(t * 31) > 0.99 ? 0.4 : 1);
-  if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) drawScreens(t);
+  if (ud.glow) ud.glow.intensity = (A.screenOff ? 0.08 : 0.25) * (!CA && Math.sin(t * 31) > 0.99 ? 0.4 : 1);
+  if (CA) { const key = N.on && N.k > 0.8 ? 'n' : 'd'; if (key !== calmScr) { calmScr = key; drawScreens(2.35); } }
+  else if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) drawScreens(t);
   // ---- characters (sprites redrawn at 12 fps for pixel-art cadence)
   const f = Math.floor(t * 12), redraw = f !== lastSpriteF; lastSpriteF = f;
   if (redraw) {
@@ -1741,7 +1749,7 @@ function frameHall(t, dt, A) {
   } else if (chargeU >= 0) {
     const e = chargeU * chargeU, tgt = camera.position.clone().add(V3(0, -1.75, -0.55));
     C.dm.position.copy(C.dmBase).lerp(tgt, e); C.dm.position.y = Math.abs(Math.sin(chargeU * 22)) * 0.08 * (1 - chargeU) + C.dm.position.y;
-    M.final.uniforms.uFlash.value = Math.max(M.final.uniforms.uFlash.value, chargeU > 0.85 ? (chargeU - 0.85) / 0.15 : 0);
+    if (!W.calm) M.final.uniforms.uFlash.value = Math.max(M.final.uniforms.uFlash.value, chargeU > 0.85 ? (chargeU - 0.85) / 0.15 : 0);
     M.final.uniforms.uFlashC.value.set(0xffffff);
   } else C.dm.position.copy(dmBase);
   C.dm.visible = !A.hideDoorman;
@@ -1769,10 +1777,10 @@ function drawMarquee(t, A) {
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 3], [3, 3]]) P.pxText(x, title, x0 + dx, y0 + dy, '#2a0618', s3);
   P.pxText(x, title, x0, y0, '#ffe6f4', s3);
   x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < w; i += 3) x.fillRect(x0 + i, y0 - 1, 1, 1);
-  const stp = Math.floor(t * (fast ? 16 : 5));
+  const stp = W.calm ? 0 : Math.floor(t * (fast ? 16 : 5));
   for (let i = 0; i < 42; i++) { x.fillStyle = (i + stp) % 3 === 0 ? '#fff7a8' : '#4a3010'; x.fillRect(4 + i * 6, 2, 3, 3); x.fillStyle = (i + stp + 1) % 3 === 0 ? '#fff7a8' : '#4a3010'; x.fillRect(4 + i * 6, H2 - 5, 3, 3); }
   L.cab.userData.marqT.needsUpdate = true;
-  L.cab.userData.marq.emissiveIntensity = fast ? 1.4 : (Math.sin(t * 23) > 0.97 ? 0.65 : 0.95);
+  L.cab.userData.marq.emissiveIntensity = W.calm ? 0.95 : fast ? 1.4 : (Math.sin(t * 23) > 0.97 ? 0.65 : 0.95);
 }
 // KRYPTO ARCADE: green/gold, a lock and a key, a scrolling hex line and binary chaser lights
 function drawMarqueeK(t, A) {
@@ -1787,18 +1795,18 @@ function drawMarqueeK(t, A) {
   const s3 = 3, t1 = 'KRYPTO', t2 = 'ARCADE', w1 = P.pxW(t1, s3), gap = 4 * s3, w = w1 + gap + P.pxW(t2, s3), x0 = (W2 - w) >> 1, y0 = (H2 >> 1) - 9;
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 3], [3, 3]]) { P.pxText(x, t1, x0 + dx, y0 + dy, '#04100f', s3); P.pxText(x, t2, x0 + w1 + gap + dx, y0 + dy, '#2a1a00', s3); }
   P.pxText(x, t1, x0, y0, '#cfe8e1', s3);
-  P.pxText(x, t2, x0 + w1 + gap, y0, (Math.floor(t * 2) & 1) || fast ? '#d6b46a' : '#c9a45a', s3);
+  P.pxText(x, t2, x0 + w1 + gap, y0, !W.calm && ((Math.floor(t * 2) & 1) || fast) ? '#d6b46a' : '#c9a45a', s3);
   x.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < w; i += 3) x.fillRect(x0 + i, y0 - 1, 1, 1);
   // padlock (left, springs open on a right answer) and key (right)
   const px = (rows, ox, oy, cols, k) => rows.forEach((r, yy) => { for (let xx = 0; xx < r.length; xx++) if (r[xx] !== '0') { x.fillStyle = cols[r[xx]]; x.fillRect(ox + xx * k, oy + yy * k, k, k); } });
-  const open = fast && (Math.floor(t * 6) & 1);
+  const open = fast && (W.calm || (Math.floor(t * 6) & 1));
   px(open ? ['0011100', '0100010', '0000010', '1111111', '1112111', '1112111', '1111111'] : ['0011100', '0100010', '0100010', '1111111', '1112111', '1112111', '1111111'], 10, (H2 >> 1) - 10, { 1: '#c9a45a', 2: '#04100f' }, 3);
   px(['0111000000', '1000100000', '1000111111', '1000100101', '0111000101'], W2 - 10 - 10 * 3, (H2 >> 1) - 7, { 1: '#c9a45a' }, 3);
   // binary chaser lights along the edges
-  const stp = Math.floor(t * (fast ? 16 : 5));
+  const stp = W.calm ? 0 : Math.floor(t * (fast ? 16 : 5));
   for (let i = 0; i < 42; i++) { const on = ((i * 5 + stp) >> 1) & 1; x.fillStyle = on ? '#9fc7bd' : '#123f3b'; x.fillRect(4 + i * 6, 2, 3, 3); x.fillStyle = on ? '#2a1f0c' : '#b89a5a'; x.fillRect(4 + i * 6, H2 - 5, 3, 3); }
   ud.marqT.needsUpdate = true;
-  ud.marq.emissiveIntensity = fast ? 0.9 : (Math.sin(t * 19) > 0.97 ? 0.45 : 0.62);
+  ud.marq.emissiveIntensity = W.calm ? 0.62 : fast ? 0.9 : (Math.sin(t * 19) > 0.97 ? 0.45 : 0.62);
 }
 function frameStreet(t, dt, A) {
   const S = L.street, tt = t - A.outsideT0;
@@ -1806,7 +1814,7 @@ function frameStreet(t, dt, A) {
   if (CAM.shake > 0) { camera.position.x += (Math.random() - 0.5) * CAM.shake * 0.06; CAM.shake = Math.max(0, CAM.shake - dt * 3); }
   M.dof.uniforms.uFocus.value = 6.6; M.dof.uniforms.uRange.value = 2.6; M.dof.uniforms.uMaxR.value = 2.2;
   M.final.uniforms.uFade.value = clamp(tt * 2.5, 0, 1);
-  const fl = Math.sin(t * 29) > 0.93 ? 0.4 : 1; S.sign.material.color.setScalar(3.4 * fl); S.signLight.intensity = 6 * fl;
+  const fl = !W.calm && Math.sin(t * 29) > 0.93 ? 0.4 : 1; S.sign.material.color.setScalar(3.4 * fl); S.signLight.intensity = 6 * fl;
   const f = Math.floor(t * 12);
   if (f !== lastSpriteF) {
     lastSpriteF = f;
