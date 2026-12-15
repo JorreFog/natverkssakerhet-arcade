@@ -18,8 +18,12 @@ const DIFFS = {
   easy: { n: 'EASY', coins: Infinity, maxWrong: 30, d: 'obegränsat med mynt, 30 fel' },
   medium: { n: 'MEDIUM', coins: 10, maxWrong: 20, d: '10 mynt, 20 fel' },
   hard: { n: 'HARD', coins: 5, maxWrong: 10, d: '5 mynt, 10 fel' },
-  extreme: { n: 'EXTREME', coins: 1, maxWrong: 3, d: '1 mynt, 3 fel' }
+  extreme: { n: 'EXTREME', coins: 1, maxWrong: 3, d: '1 mynt, 3 fel' },
+  // träningsläge: knapp som visar rätt svar, ingen utkastning, inga ledtrådar från Rickard, sparas aldrig i highscore
+  traning: { n: 'TRÄNING', coins: 0, maxWrong: Infinity, practice: true, d: 'visa rätt svar, ingen highscore' }
 };
+const isPractice = d => !!(DIFFS[d] && DIFFS[d].practice);
+const RANKED = Object.keys(DIFFS).filter(d => !isPractice(d));   // nivåerna som finns i highscore
 const TOTAL = 50, TIME_MS = 60 * 60 * 1000, VISITOR_ODDS = 1 / 50, CAMEO_ODDS = 1 / 20;
 const QB = {}; let QCUR = DEF_COURSE;
 function QCOURSE(c) { QCUR = c; QB[c] = QB[c] || []; }
@@ -113,7 +117,7 @@ const SFX = window.SFX = {
 };
 
 // ---------- game state ----------
-const G = { mode: 'title', course: SET.course, qs: [], i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, coins: 5, used: 0, diff: 'hard', maxWrong: 10, deadline: 0, t0: 0, answered: false, hint: false, order: [], log: [], last: null, wrongRun: 0, visitorAt: -1 };
+const G = { mode: 'title', course: SET.course, qs: [], i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, coins: 5, used: 0, diff: 'hard', maxWrong: 10, deadline: 0, t0: 0, answered: false, hint: false, shown: false, order: [], log: [], last: null, wrongRun: 0, visitorAt: -1 };
 let NOW = 0, dlgOpen = false, timerId = 0, lastTick = -1;
 
 // ---------- 03:00-04:00 Swedish time: "Klockan tre" ----------
@@ -185,11 +189,11 @@ function coinStr(n) { return n === Infinity ? '×∞' : '×' + n; }
 const inGame = () => G.mode === 'play' || G.mode === 'cut';
 const curMax = () => inGame() ? G.maxWrong : DIFFS[SET.diff].maxWrong;
 function hud() {
-  const max = curMax(), el = $('#anger');
-  if (el.children.length !== max) el.innerHTML = '<i></i>'.repeat(max);
-  el.style.setProperty('--cells', max);
+  const max = curMax(), el = $('#anger'), cells = max === Infinity ? 0 : max;   // träning: ingen gräns, ingen mätare
+  if (el.children.length !== cells) el.innerHTML = '<i></i>'.repeat(cells);
+  el.style.setProperty('--cells', cells || 1);
   const w = inGame() ? G.wrong : 0;
-  $('#h-wrong').textContent = w; $('#h-max').textContent = max;
+  $('#h-wrong').textContent = w; $('#h-max').textContent = max === Infinity ? '' : '/' + max;
   for (let i = 0; i < el.children.length; i++) { const k = i / max; el.children[i].className = i < w ? ('on' + (k >= 0.66 ? ' c' : k >= 0.33 ? ' b' : '')) : ''; }
   $('#mood').textContent = ['LUGN', 'IRRITERAD', 'SUR', 'ARG', 'RASANDE', 'EXPLOSIV'][A.lvl];
   $('#mood').style.color = ['#3dff8b', '#ffd23f', '#ffb347', '#ff9f1c', '#ff6b4a', '#ff4d5e'][A.lvl];
@@ -217,7 +221,7 @@ function startGame(force) {
   const D = DIFFS[SET.diff];
   if (!playable(SET.course)) SET.course = DEF_COURSE;
   setCourse(SET.course);
-  Object.assign(G, { mode: 'play', course: SET.course, qs: pickQuestions(SET.course), i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, diff: SET.diff, coins: D.coins, maxWrong: D.maxWrong, used: 0, log: [], wrongRun: 0, t0: Date.now(), deadline: Date.now() + TIME_MS });
+  Object.assign(G, { mode: 'play', course: SET.course, qs: pickQuestions(SET.course), i: 0, right: 0, wrong: 0, score: 0, streak: 0, best: 0, diff: SET.diff, coins: D.coins, maxWrong: D.maxWrong, used: 0, log: [], wrongRun: 0, t0: Date.now(), deadline: D.practice ? Infinity : Date.now() + TIME_MS });
   G.visitorAt = Math.random() < VISITOR_ODDS ? 3 + (Math.random() * 30 | 0) : -1;
   World.setCameos({ volt: Math.random() < CAMEO_ODDS || (force && force.volt), pelle: Math.random() < CAMEO_ODDS || (force && force.pelle) });
   A.lvl = 0; A.hideDoorman = false; A.marqT = NOW; A.charge = -1; A.screenOff = false; $('#screen').classList.remove('off');
@@ -227,25 +231,27 @@ function startGame(force) {
   World.crowdEvent('reset', {});
   MUSIC.start();
   SFX.start(); view('quiz'); showQ(); tick();
-  say('Välkommen. Sköt dig.', false);
+  say(isPractice(G.diff) ? 'Träning? Ta det lugnt, jag kastar inte ut dig.' : 'Välkommen. Sköt dig.', false);
 }
 function tick() {
   if (G.mode !== 'play') return;
+  if (isPractice(G.diff)) { const e = $('#q-time'); e.textContent = fmtT((Date.now() - G.t0) / 1000); e.classList.remove('low'); return; }   // träning: ingen tidsgräns, klockan räknar uppåt
   const rem = Math.max(0, G.deadline - Date.now()), s = Math.ceil(rem / 1000), el = $('#q-time');
   el.textContent = fmtT(s); el.classList.toggle('low', s <= 300);
   if (s <= 10 && s !== lastTick && s > 0) { SFX.tick(); lastTick = s; }
   if (rem <= 0) finish('time');
 }
 function showQ() {
-  const q = G.qs[G.i]; G.answered = false; G.hint = false; G.order = shuffle([0, 1, 2, 3]);
+  const q = G.qs[G.i]; G.answered = false; G.hint = false; G.shown = false; G.order = shuffle([0, 1, 2, 3]);
   $('#q-no').textContent = 'FRÅGA ' + pad(G.i + 1) + '/' + TOTAL;
   $('#q-score').textContent = 'POÄNG ' + pad(G.score, 4);
   $('#q-cat').textContent = catName(G.course, q.c).toUpperCase();
   const qt = $('#q-text'); qt.textContent = q.q; qt.className = q.q.length > 210 ? 'xl' : q.q.length > 115 ? 'long' : '';
   $('#q-ans').innerHTML = G.order.map((o, k) => `<button class="ans" data-k="${k}"><b>${'ABCD'[k]}</b><span>${esc(q.opts[o])}</span></button>`).join('');
   $('#q-hint').classList.remove('on'); $('#q-fb').classList.remove('on');
+  const sb = $('#b-show'); sb.style.display = isPractice(G.diff) ? '' : 'none'; sb.disabled = false;
   const cells = $('#q-prog').children;
-  for (let i = 0; i < TOTAL; i++) cells[i].className = i < G.log.length ? (G.log[i].ok ? 'ok' : 'no') : i === G.i ? 'cur' : '';
+  for (let i = 0; i < TOTAL; i++) cells[i].className = i < G.log.length ? (G.log[i].ok ? (G.log[i].shown ? 'sh' : 'ok') : 'no') : i === G.i ? 'cur' : '';
   $('#v-quiz').scrollTop = 0; hud();
   if (G.i === G.visitorAt) { G.visitorAt = -1; setTimeout(() => { if (G.mode === 'play' && World.startVisitor()) SFX.visitor(); }, 1500); }
 }
@@ -268,11 +274,19 @@ function stamp(cls, big, small) { const s = $('#stamp'); s.className = ''; s.inn
 // slow start: the first mistakes barely register, then it escalates towards the limit
 const angerLvl = (w, max) => w <= 0 ? 0 : Math.min(5, Math.floor(6 * Math.pow(w / max, 1.35)));
 
+// träningsläget: markera rätt svar (spelaren svarar sedan själv)
+function showAnswer() {
+  if (G.mode !== 'play' || !isPractice(G.diff) || G.answered || G.shown || dlgOpen) return;
+  G.shown = true; $('#b-show').disabled = true; SFX.coin();
+  const b = $('#q-ans').children[G.order.indexOf(0)];
+  b.classList.add('show'); b.insertAdjacentHTML('beforeend', '<i class="tag" style="font-style:normal;color:#ffd23f">RÄTT SVAR</i>');
+}
 function answer(k) {
   if (G.mode !== 'play' || G.answered || dlgOpen) return;
   const q = G.qs[G.i], ok = G.order[k] === 0, btns = [...$('#q-ans').children];
   G.answered = true; A.btnT[k] = NOW; A.joyT = NOW; A.joyDir = k < 2 ? -1 : 1;
-  const kc = G.order.indexOf(0);
+  const kc = G.order.indexOf(0); $('#b-show').disabled = true;
+  btns.forEach(b => { b.classList.remove('show'); const t = b.querySelector('.tag'); if (t) t.remove(); });
   btns.forEach((b, i) => {
     b.disabled = true;
     if (i === kc) { b.classList.add('right'); b.insertAdjacentHTML('beforeend', '<i class="tag" style="font-style:normal;color:#3dff8b">RÄTT SVAR</i>'); }
@@ -282,7 +296,9 @@ function answer(k) {
   const tint = $('#tint'), scr = $('#screen'), pos = fxPos(btns[k]);
   let pts = 0;
   const prevStreak = G.streak;
-  if (ok) {
+  if (ok && G.shown) {   // visat svar: varken poäng, svit eller "rätt", det räknas för sig i resultatet
+    A.glow = '#3dff8b'; A.glowT = NOW; tint.style.background = '#3dff8b'; fxClass(tint, 'go'); SFX.ok(); stamp('ok', 'RÄTT!', 'SVARET VAR VISAT');
+  } else if (ok) {
     G.right++; G.streak++; G.wrongRun = 0; G.best = Math.max(G.best, G.streak);
     const bonus = Math.min(50, (G.streak - 1) * 10); pts = (G.hint ? 50 : 100) + bonus; G.score += pts;
     A.glow = '#3dff8b'; A.glowT = NOW; A.marqT = NOW; A.rickGrinT = NOW; if (A.lvl < 2) A.nodT = NOW;
@@ -303,14 +319,14 @@ function answer(k) {
     const recent = G.log.slice(-5).filter(l => !l.ok).length + 1;
     World.crowdEvent('wrong', { wrongRun: G.wrongRun, prevStreak, lvl: lv, recentWrong: recent });
   }
-  G.log.push({ q, ok, chosen: q.opts[G.order[k]], hint: G.hint, pts });
-  const sk = lsKey('stat', G.course), st = LS.get(sk, {}), e = st[q.id] || { s: 0 }; e.s++; if (ok) delete e.m; else e.m = 1; st[q.id] = e; LS.set(sk, st);
-  const v = $('#fb-verdict'); v.className = ok ? 'ok' : 'no'; v.textContent = ok ? '✔ RÄTT  +' + pts : '✘ FEL';
+  G.log.push({ q, ok, chosen: q.opts[G.order[k]], hint: G.hint, shown: G.shown, pts });
+  const sk = lsKey('stat', G.course), st = LS.get(sk, {}), e = st[q.id] || { s: 0 }; e.s++; if (ok && !G.shown) delete e.m; else e.m = 1; st[q.id] = e; LS.set(sk, st);
+  const v = $('#fb-verdict'); v.className = ok ? 'ok' : 'no'; v.textContent = ok ? (G.shown ? '✔ RÄTT (VISAT)' : '✔ RÄTT  +' + pts) : '✘ FEL';
   $('#fb-expl').textContent = q.e; $('#fb-src').textContent = 'KÄLLA: ' + q.s + (G.hint ? ' · LEDTRÅD ANVÄND' : '');
   const last = G.i === TOTAL - 1, outNow = G.wrong >= G.maxWrong;
   $('#b-next').textContent = last ? 'SE RESULTAT ▶' : 'NÄSTA ▶'; $('#b-next').style.visibility = outNow ? 'hidden' : '';
   $('#q-fb').classList.add('on'); $('#q-score').textContent = 'POÄNG ' + pad(G.score, 4);
-  const cells = $('#q-prog').children; cells[G.i].className = ok ? 'ok' : 'no';
+  const cells = $('#q-prog').children; cells[G.i].className = ok ? (G.shown ? 'sh' : 'ok') : 'no';
   if (outNow) { G.mode = 'cut'; clearInterval(timerId); setTimeout(throwOut, 1900); }
   hud();
   setTimeout(() => { const vq = $('#v-quiz'); vq.scrollTop = vq.scrollHeight; }, 350);
@@ -368,9 +384,9 @@ function backInside() {
 // ---------- results ----------
 function finish(reason) {
   clearInterval(timerId);
-  const used = Math.min(TIME_MS, Date.now() - G.t0) / 1000;
+  const used = Math.min(isPractice(G.diff) ? Infinity : TIME_MS, Date.now() - G.t0) / 1000;
   G.mode = 'over'; closeDlg(true);
-  G.last = { course: G.course, score: G.score, right: G.right, wrong: G.wrong, n: G.log.length, diff: G.diff, maxWrong: G.maxWrong, coins: G.used, time: Math.round(used), reason, best: G.best, date: new Date().toISOString().slice(0, 10), saved: false };
+  G.last = { course: G.course, score: G.score, right: G.right, wrong: G.wrong, n: G.log.length, diff: G.diff, maxWrong: G.maxWrong, coins: G.used, shown: G.log.filter(l => l.ok && l.shown).length, time: Math.round(used), reason, best: G.best, date: new Date().toISOString().slice(0, 10), saved: false };
   if (reason !== 'out') A.lvl = Math.min(A.lvl, 1);
   if (reason === 'done') { SFX.fan(); rain(50); A.marqT = NOW; } else if (reason === 'time') SFX.sad();
   renderResult(); view('result'); hud();
@@ -383,8 +399,8 @@ function shareText(L) {
     head,
     `> **${L.score} poäng** · ${L.right}/${TOTAL} rätt (${pct} %)`,
     `> Nivå: **${D.n}** · Tid: **${fmtT(L.time)}**`,
-    `> Längsta svit: ${L.best}${L.best >= 10 ? ' 🔥' : ''} · Mynt till Rickard: ${L.coins}`,
-    'Slå mig om du kan 😎'
+    `> Längsta svit: ${L.best}${L.best >= 10 ? ' 🔥' : ''} · ${isPractice(L.diff) ? 'Visade svar: ' + L.shown : 'Mynt till Rickard: ' + L.coins}`,
+    isPractice(L.diff) ? 'Tränar inför tentan 📚' : 'Slå mig om du kan 😎'
   ].join('\n');
 }
 async function copyText(t) {
@@ -395,7 +411,7 @@ function renderResult() {
   const L = G.last, pct = Math.round(L.right / TOTAL * 100);
   const head = { done: 'TESTET KLART!', time: 'TIDEN ÄR UTE!', out: 'UTKASTAD EFTER ' + L.wrong + ' FEL' }[L.reason];
   const per = {};
-  G.log.forEach(l => { const p = per[l.q.c] || (per[l.q.c] = { r: 0, n: 0 }); p.n++; if (l.ok) p.r++; });
+  G.log.forEach(l => { const p = per[l.q.c] || (per[l.q.c] = { r: 0, n: 0 }); p.n++; if (l.ok && !l.shown) p.r++; });
   const CATS = COURSES[courseOf(L)].cats;
   const areas = Object.keys(CATS).filter(c => per[c]).map(c => { const p = per[c], k = p.r / p.n; return `<div class="area"><span>${CATS[c]}</span><div class="bar"><i class="${k < 0.5 ? 'low' : k < 0.75 ? 'mid' : ''}" style="width:${Math.round(k * 100)}%"></i></div><span>${p.r}/${p.n}</span></div>`; }).join('');
   const weak = Object.keys(per).filter(c => per[c].r / per[c].n < 0.6).sort((a, b) => per[a].r / per[a].n - per[b].r / per[b].n).slice(0, 3).map(c => CATS[c]);
@@ -404,8 +420,8 @@ function renderResult() {
     <h2>${head}</h2>
     <div class="coursetag">KURS: ${esc(COURSES[courseOf(L)].name.toUpperCase())}</div>
     <div class="stats">
-      <div><span>POÄNG</span>${L.score}</div><div><span>RÄTT AV 50</span>${L.right} (${pct}%)</div><div><span>FEL</span>${L.wrong}/${L.maxWrong}</div><div><span>TID</span>${fmtT(L.time)}</div>
-      <div><span>NIVÅ</span>${DIFFS[L.diff].n}</div><div><span>MYNT ANVÄNDA</span>${L.coins}</div><div><span>LÄNGSTA SVIT</span>${L.best}</div><div><span>BESVARADE</span>${L.n}/50</div>
+      <div><span>POÄNG</span>${L.score}</div><div><span>RÄTT AV 50</span>${L.right} (${pct}%)</div><div><span>FEL</span>${L.wrong}${isPractice(L.diff) ? '' : '/' + L.maxWrong}</div><div><span>TID</span>${fmtT(L.time)}</div>
+      <div><span>NIVÅ</span>${DIFFS[L.diff].n}</div>${isPractice(L.diff) ? `<div><span>VISADE SVAR</span>${L.shown}</div>` : `<div><span>MYNT ANVÄNDA</span>${L.coins}</div>`}<div><span>LÄNGSTA SVIT</span>${L.best}</div><div><span>BESVARADE</span>${L.n}/50</div>
     </div>
     <div class="namerow" id="savebox">${saveBox(L)}</div>
     <div class="row"><button class="btn dc" id="b-share">DELA PÅ DISCORD</button><button class="btn yl" id="b-again">SPELA IGEN</button><button class="btn" id="b-scores2">HIGHSCORE</button><button class="btn mg" id="b-menu">MENY</button></div>
@@ -413,7 +429,7 @@ function renderResult() {
     <h3>RESULTAT PER OMRÅDE</h3>${areas || '<div class="note">Inga besvarade frågor.</div>'}
     ${weak.length ? `<div class="note" style="margin-top:8px;color:#ffd23f">Plugga extra på: ${weak.map(esc).join(', ')}.</div>` : ''}
     <h3>GÅ IGENOM DINA FEL (${L.wrong})</h3>${miss || '<div class="note">Inga fel. Dörrvakten är nästan imponerad.</div>'}
-    <div class="note" style="margin:12px 0 4px">Frågor du missat kommer tillbaka i kommande rundor tills du svarar rätt.</div>`;
+    <div class="note" style="margin:12px 0 4px">Frågor du missat${isPractice(L.diff) ? ' eller visat svaret på' : ''} kommer tillbaka i kommande rundor tills du svarar rätt${isPractice(L.diff) ? ' själv' : ''}.</div>`;
   $('#v-result').scrollTop = 0;
 }
 async function share() {
@@ -427,13 +443,14 @@ const byRank = (a, b) => b.score - a.score || b.right - a.right || a.time - b.ti
 const topPerDiff = (list, n) => { const c = {}; return list.slice().sort(byRank).filter(s => { const k = courseOf(s) + '/' + s.diff; return (c[k] = (c[k] || 0) + 1) <= n; }); };
 const inCourse = c => s => courseOf(s) === c;
 function saveBox(L) {
+  if (isPractice(L.diff)) return '<span class="ps" style="font-size:12px;line-height:1.6;color:#2de2e6">TRÄNINGSLÄGE · RESULTATET SPARAS INTE I HIGHSCORE</span>';
   if (!L.saved) return `<input id="name" maxlength="10" placeholder="DITT NAMN" value="${esc(SET.name)}"><button class="btn yl" id="b-save">SPARA I HIGHSCORE</button>`;
   const st = { sending: ['#2de2e6', 'SKICKAR TILL ONLINE-LISTAN…'], ok: ['#3dff8b', 'SKICKAT! SYNS FÖR ALLA OM EN MINUT'], fail: ['#ff4d5e', 'KOM INTE FRAM TILL ONLINE-LISTAN' + (L.onlineErr ? ': ' + L.onlineErr.toUpperCase() : '')] }[L.online];
   return '<span class="ps" style="font-size:13px;color:#3dff8b">SPARAT I HIGHSCORE SOM ' + esc(L.name) + '</span>' +
     (st ? `<span class="ps hs-st" style="color:${st[0]}">${esc(st[1])}</span>` + (L.online === 'fail' ? '<button class="btn sm" id="b-resend">FÖRSÖK IGEN</button>' : '') : '');
 }
 function saveScore() {
-  const L = G.last; if (!L || L.saved) return;
+  const L = G.last; if (!L || L.saved || isPractice(L.diff)) return;
   const name = cleanName($('#name').value) || 'ANONYM';
   SET.name = name; saveSet(); L.saved = true; L.name = name; L.ts = Date.now(); L.id = hsId();
   const sc = LS.get('scores', []); sc.push(L);
@@ -461,7 +478,7 @@ function renderScores(hl) {
   const isMe = s => me && (online ? s.id === me.id : s.ts === me.ts);
   const rows = sc.map((s, i) => `<tr class="${isMe(s) ? 'me' : ''}"><td>${i + 1}</td><td class="n">${esc(s.name)}${s.reason === 'out' ? ' <span style="color:#ff4d5e" title="Utkastad">✘</span>' : ''}${s.pending ? ' <span style="color:#2de2e6" title="Skickat, syns snart för alla">…</span>' : ''}</td><td>${s.score}</td><td>${s.right}/50</td><td>${DIFFS[s.diff] ? DIFFS[s.diff].n : '?'}</td><td>${s.coins}</td><td>${fmtT(s.time)}</td><td>${esc(s.date)}</td></tr>`).join('');
   const tabs = HS_API ? `<div class="row hs-tabs"><button class="btn sm${online ? ' yl on' : ''}" data-hs="online">ONLINE</button><button class="btn sm${online ? '' : ' yl on'}" data-hs="local">DEN HÄR DATORN</button></div>` : '';
-  const filt = `<div class="row hs-tabs">` + ['all', ...Object.keys(DIFFS)].map(d => `<button class="btn sm${HS.diff === d ? ' yl on' : ''}" data-hsd="${d}">${d === 'all' ? 'ALLA NIVÅER' : DIFFS[d].n}</button>`).join('') + `</div>`;
+  const filt = `<div class="row hs-tabs">` + ['all', ...RANKED].map(d => `<button class="btn sm${HS.diff === d ? ' yl on' : ''}" data-hsd="${d}">${d === 'all' ? 'ALLA NIVÅER' : DIFFS[d].n}</button>`).join('') + `</div>`;
   const empty = (online && msg) || `Inga resultat på ${dn} än. Bli först!`;
   const ctabs = `<div class="row hs-tabs">` + COURSE_KEYS.map(c => `<button class="btn sm${hc === c ? ' yl on' : ''}" data-hsc="${c}">${esc(COURSES[c].short)}</button>`).join('') + `</div>`;
   const note = 'MYNT = antal mynt som gick till Rickard. ✘ = utkastad av dörrvakten.' + (online ? ' … = skickat, syns snart för alla. Listan visar topp 50 från alla spelare.' : ' Bara resultat från den här webbläsaren.');
@@ -641,7 +658,7 @@ function fillTicker() {
 const TUT = [
   { h: 'VÄLKOMMEN TILL ARKADHALLEN', t: () => 'Det här är ett pluggspel inför tentan i <b>' + esc(COURSES[SET.course].name) + '</b>. Varje runda är <b>50 slumpade frågor</b> av 300, och du har <b>60 minuter</b>. Allt bygger på kursens faktaunderlag.', at: null },
   { h: 'SVARA PÅ FRÅGORNA', t: 'Klicka på ett svar, tryck <b>1–4</b> eller <b>A–D</b>, eller flytta med <b>piltangenterna</b> och tryck <b>Enter</b>. Svaret går inte att ändra. Du får direkt rätt svar, en förklaring och vilken kursbild det kommer från.', at: 'el:#screen' },
-  { h: 'MARIAMS DÖRRVAKT', t: 'Dörrvakten blir argare för varje fel, och mätaren här visar hur nära gränsen du är. Når du gränsen blir du <b>utkastad</b>: Easy 30 fel, Medium 20, Hard 10 och Extreme 3.', at: 'el:#hud-l', at2: 'w:doorman' },
+  { h: 'MARIAMS DÖRRVAKT', t: 'Dörrvakten blir argare för varje fel, och mätaren här visar hur nära gränsen du är. Når du gränsen blir du <b>utkastad</b>: Easy 30 fel, Medium 20, Hard 10 och Extreme 3. I <b>Träning</b> finns ingen tidsgräns, du blir aldrig utkastad och kan visa rätt svar, men resultatet sparas inte i highscore.', at: 'el:#hud-l', at2: 'w:doorman' },
   { h: 'RICKARD SÄLJER LEDTRÅDAR', t: 'Kört fast? Klicka på <b>Rickard</b> eller tryck <b>H</b>. En ledtråd kostar ett mynt. Easy har obegränsat, Medium 10, Hard 5 och Extreme 1. Rätt svar med ledtråd ger 50 poäng i stället för 100.', at: 'w:rickard' },
   { h: 'PUBLIKEN TITTAR', t: 'Folk i hallen märker hur det går. En <b>svit</b> rätta svar ger bonuspoäng och en publik som samlas och hejar. Svarar du fel börjar de peka och skratta. Ibland dyker det upp oväntat besök...', at: null },
   { h: 'TITTA RUNT', t: 'För musen utanför skärmen för att <b>se dig omkring</b>, och skärpan följer det du tittar på. Över skärmen står kameran still så att det är lätt att läsa.', at: null },
@@ -707,7 +724,7 @@ function pickCourse(k) {
 }
 
 // ---------- difficulty picker (shown at the start of every round) ----------
-const DIFF_TXT = { easy: 'Obegränsat med mynt · utkastad vid 30 fel', medium: '10 mynt · utkastad vid 20 fel', hard: '5 mynt · utkastad vid 10 fel', extreme: '1 mynt · utkastad vid 3 fel' };
+const DIFF_TXT = { easy: 'Obegränsat med mynt · utkastad vid 30 fel', medium: '10 mynt · utkastad vid 20 fel', hard: '5 mynt · utkastad vid 10 fel', extreme: '1 mynt · utkastad vid 3 fel', traning: 'Visa rätt svar · ingen tidsgräns, utkastning eller highscore' };
 function showDiff() {
   if (G.mode === 'play') return;
   G.mode = 'pick'; closeDlg(true);
@@ -729,7 +746,7 @@ function renderSettings() {
     <div class="setrow"><span>Kamerarörelse</span><div class="opts">${tg('cam', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>Lugnt läge (inget blinkar, blixtrar eller skakar)</span><div class="opts">${tg('calm', 'PÅ', 'AV')}</div></div>
     <div class="setrow"><span>Nollställ (${esc(COURSES[SET.course].short)})</span><div class="opts"><button class="btn sm mg" data-reset="scores">HIGHSCORE</button><button class="btn sm mg" data-reset="stat">FRÅGESTATISTIK</button></div></div>
-    <div class="note">Piltangenter flyttar markeringen och Enter väljer, överallt. 1–4 eller A–D svarar direkt · H pratar med Rickard · M ljud (effekter, maskiner, prat) · N musik.</div>
+    <div class="note">Piltangenter flyttar markeringen och Enter väljer, överallt. 1–4 eller A–D svarar direkt · H pratar med Rickard · V visar rätt svar (träning) · M ljud (effekter, maskiner, prat) · N musik.</div>
     <div class="note credit-cc">Nattmusik (03:00–04:00): "Gathering Darkness" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/</div>
     <div class="row"><button class="btn yl" id="b-menu">KLAR</button></div>`;
 }
@@ -737,6 +754,7 @@ function toTitle() { fillTicker(); titleSel(0); G.mode = 'title'; clearInterval(
 
 // ---------- Rickard ----------
 const R_ASK = ['Tjena. Kört fast? Jag kan viska något... för ett mynt.', 'Den där var klurig, va? Ett mynt, så får du en ledtråd.', 'Information kostar, kompis. Ett mynt.', 'Jag har stått vid den här maskinen i tjugo år. Ett mynt, så delar jag med mig.', 'Jag ser att du svettas. Ett mynt löser det.'];
+const R_PRACTICE = 'Detta är träningsläget och då kan jag inte hjälpa dig, kompis. Återkom när du kör på riktigt!';
 const R_PAID = ['Snyggt. Lyssna noga nu:', 'Affär är affär. Så här ligger det till:', 'Tack. Håll i dig:', 'Klokt val. Här kommer det:'];
 let typeT = 0, dlgFull = '', dlgChoices = [], dlgTyping = false;
 function dlgSay(text, choices) {
@@ -763,6 +781,7 @@ function talk() {
   if (G.mode === 'title' || G.mode === 'pick' || G.mode === 'course') { A.rick = 'idle'; return dlgSay('Rickard heter jag. Välj kurs och nivå och kör igång, så står jag här om du kör fast. En ledtråd kostar ett mynt.', bye); }
   if (G.mode === 'over') { A.rick = 'idle'; return dlgSay(G.last && G.last.reason === 'out' ? 'Dörrvakten har kort stubin. Läs igenom dina fel och kör en runda till.' : 'Bra kämpat. Kolla igenom felen och ta en runda till, så sitter det på tentan.', bye); }
   if (G.mode !== 'play') { A.rick = 'idle'; return dlgSay('Ledtrådar säljer jag bara under en runda, kompis.', bye); }
+  if (isPractice(G.diff)) { A.rick = 'idle'; return dlgSay(R_PRACTICE, bye); }
   const q = G.qs[G.i];
   if (G.answered) { A.rick = 'idle'; return dlgSay('Den frågan är redan körd, kompis. Ta nästa, så snackar vi.', bye); }
   if (G.hint) { A.rick = 'paid'; return dlgSay('Som jag sa: ' + q.h, [{ t: 'TACK', fn: closeDlg, cls: 'yl' }]); }
@@ -774,7 +793,7 @@ function talk() {
   ]);
 }
 function payRick() {
-  if (G.mode !== 'play' || G.answered || G.hint || G.coins <= 0) return closeDlg();
+  if (G.mode !== 'play' || isPractice(G.diff) || G.answered || G.hint || G.coins <= 0) return closeDlg();
   const q = G.qs[G.i];
   if (G.coins !== Infinity) G.coins--; G.used++; G.hint = true;
   const from = fxPos($('#coins')), to = fxAt(World.headPos('hand'));
@@ -853,7 +872,7 @@ function wrapText(x, str, maxW) { const out = []; let line = ''; for (const w of
 function drawMirror(force) {
   if (!MIR.c) { MIR.c = document.createElement('canvas'); MIR.c.width = 870; MIR.c.height = 600; MIR.x = MIR.c.getContext('2d'); World.setMirror(MIR.c); }
   const v = document.querySelector('.view.on'), id = v ? v.id : '', x = MIR.x;
-  const sig = (NIGHT.on ? 'N' : '') + id + '|' + (id === 'v-quiz' ? $('#q-time').textContent + $('#q-ans').className + G.i + G.answered + $('#q-fb').className : (v ? v.textContent.length : 0)) + (A.screenOff ? 'off' : '');
+  const sig = (NIGHT.on ? 'N' : '') + id + '|' + (id === 'v-quiz' ? $('#q-time').textContent + $('#q-ans').className + G.i + G.answered + G.shown + $('#q-fb').className : (v ? v.textContent.length : 0)) + (A.screenOff ? 'off' : '');
   if (!force && sig === MIR.last && id !== 'v-title') return; MIR.last = sig;
   const g = x.createRadialGradient(435, 270, 50, 435, 300, 520); g.addColorStop(0, '#0e1a38'); g.addColorStop(1, '#03050c');
   x.fillStyle = g; x.fillRect(0, 0, 870, 600);
@@ -870,7 +889,7 @@ function drawMirror(force) {
     y += 6;
     [...$('#q-ans').children].forEach((b, i) => {
       if (b.classList.contains('gone')) return;
-      const st = b.classList.contains('right') ? ['#0c3a26', '#3dff8b'] : b.classList.contains('wrong') ? ['#431220', '#ff4d5e'] : ['#0d1838', '#2b3f7d'];
+      const st = b.classList.contains('show') ? ['#3a3210', '#ffd23f'] : b.classList.contains('right') ? ['#0c3a26', '#3dff8b'] : b.classList.contains('wrong') ? ['#431220', '#ff4d5e'] : ['#0d1838', '#2b3f7d'];
       x.font = '30px VT'; const lines = wrapText(x, b.querySelector('span').textContent, 740), h = Math.max(57, lines.length * 30 + 20);
       x.fillStyle = st[0]; x.fillRect(22, y, 826, h); x.strokeStyle = st[1]; x.lineWidth = 3; x.strokeRect(23.5, y + 1.5, 823, h - 3);
       x.fillStyle = ['#ff4d5e', '#3fa7ff', '#ffd23f', '#3dff8b'][i]; x.fillRect(32, y + (h - 42) / 2, 42, 42);
@@ -901,7 +920,7 @@ function kbButtons() {
   if ($('#confirm').classList.contains('on')) return [...document.querySelectorAll('#confirm button')];
   if (World.isOutside()) return $('#out-ui').classList.contains('on') ? [$('#b-out')] : [];
   const v = document.querySelector('.view.on'); if (!v || v.id === 'v-title') return [];
-  if (v.id === 'v-quiz') return G.answered ? [] : [...v.querySelectorAll('.ans')];
+  if (v.id === 'v-quiz') return G.answered ? [] : [...v.querySelectorAll('.ans')].concat(isPractice(G.diff) && !G.shown ? [$('#b-show')] : []);
   return [...v.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null);
 }
 function kbClear() { document.querySelectorAll('.kb').forEach(e => e.classList.remove('kb')); KB.el = null; }
@@ -954,7 +973,7 @@ function frame(ms) {
     // in director mode a bubble only shows when its speaker is in the shot
     $('#bubble').style.visibility = document.body.classList.contains('cine') && (dmh.x < 0 || dmh.x > innerWidth || dmh.y < 0 || dmh.y > innerHeight || !dmh.vis) ? 'hidden' : '';
     placeAt($('#rick-tag'), World.headPos('rickard'), -10);
-    $('#rick-tag').classList.toggle('hide', !(G.mode === 'play' && !G.answered && !G.hint) || dlgOpen);
+    $('#rick-tag').classList.toggle('hide', !(G.mode === 'play' && !isPractice(G.diff) && !G.answered && !G.hint) || dlgOpen);
     const vs = World.visitorSay(), vb = $('#vbubble');
     if (vs) { vb.firstElementChild.textContent = vs.text; placeAt(vb, vs.pos, -8); vb.classList.add('on'); } else vb.classList.remove('on');
     if (t - hoverCheck > 0.08 && !dlgOpen && mouse.cx >= 0) {
@@ -1011,6 +1030,7 @@ function boot() {
       case 'b-menu': SFX.click(); return toTitle();
       case 'b-res': SFX.click(); return view('result');
       case 'b-next': return next();
+      case 'b-show': return showAnswer();
       case 'b-save': return saveScore();
       case 'b-resend': SFX.click(); return hsSend(G.last);
       case 'b-share': return share();
@@ -1041,7 +1061,13 @@ function boot() {
     const dirs = { arrowup: -1, arrowleft: -1, arrowdown: 1, arrowright: 1 };
     const onTitle = G.mode === 'title' && $('#v-title').classList.contains('on') && !dlgOpen && !$('#confirm').classList.contains('on');
     if (k in dirs && !onTitle && !(dlgOpen && dlgTyping)) {
-      let step = dirs[k]; if (G.mode === 'pick' && !dlgOpen && (k === 'arrowup' || k === 'arrowdown')) step *= 2;
+      let step = dirs[k];
+      if (G.mode === 'pick' && !dlgOpen && (k === 'arrowup' || k === 'arrowdown')) {   // två kolumner, sista kortet (TRÄNING) på egen rad
+        const c = kbButtons().indexOf(KB.el), n = Object.keys(DIFFS).length - 1;
+        if (c >= 0 && c < n) step = step > 0 ? Math.min(2, n - c) : c < 2 ? -(c + 1) : -2;
+        else if (c === n) step = step > 0 ? 1 : -2;
+        else if (c > n) step = step > 0 ? kbButtons().length - c : n - c;   // TILLBAKA / BYT KURS under korten
+      }
       if (kbMove(step)) { e.preventDefault(); SFX.click(); return; }
     }
     if ((k === 'enter' || k === ' ') && KB.el && KB.el.classList.contains('kb') && kbButtons().includes(KB.el)) { const b = KB.el; kbClear(); b.click(); return; }
@@ -1056,7 +1082,7 @@ function boot() {
     }
     if ($('#confirm').classList.contains('on')) { if (k === 'escape') $('#confirm').classList.remove('on'); return; }
     if (G.mode === 'course') { const n = '12345'.indexOf(k); if (n >= 0 && COURSE_KEYS[n]) return pickCourse(COURSE_KEYS[n]); if (k === 'enter') return pickCourse(SET.course); if (k === 'escape') return toTitle(); return; }
-    if (G.mode === 'pick') { const n = '1234'.indexOf(k); if (n >= 0) return pickDiff(Object.keys(DIFFS)[n]); if (k === 'enter') return pickDiff(SET.diff); if (k === 'escape') return toTitle(); return; }
+    if (G.mode === 'pick') { const n = '12345'.indexOf(k); if (n >= 0) return pickDiff(Object.keys(DIFFS)[n]); if (k === 'enter') return pickDiff(SET.diff); if (k === 'escape') return toTitle(); return; }
     if (G.mode === 'title' && $('#v-title').classList.contains('on')) {
       if (k === 'arrowdown' || k === 's') { e.preventDefault(); SFX.click(); return titleSel(LG.sel + 1); }
       if (k === 'arrowup' || k === 'w') { e.preventDefault(); SFX.click(); return titleSel(LG.sel - 1); }
@@ -1065,6 +1091,7 @@ function boot() {
     if (World.isOutside() && k === 'enter' && $('#out-ui').classList.contains('on')) return backInside();
     if (G.mode !== 'play') return;
     if (k === 'h' || k === 'r') return talk();
+    if (k === 'v') return showAnswer();
     if (!G.answered) { const n = '1234'.indexOf(k) >= 0 ? '1234'.indexOf(k) : 'abcd'.indexOf(k); if (n >= 0) answer(n); }
     else if (k === 'enter' || k === ' ' || k === 'arrowright') { e.preventDefault(); next(); }
   });
@@ -1111,7 +1138,7 @@ function testHook() {
     if (m[1] === 'pay') { talk(); dlgDone(); payRick(); dlgDone(); }
     if (m[1] === 'kbd') { const key = k => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); key('ArrowDown'); key('Enter'); setTimeout(() => { key('Enter'); setTimeout(() => { key('h'); setTimeout(() => { key('Enter'); }, 2500); }, 800); }, 1200); }
     if (m[1] === 'save') { right(6); next(); talk(); payRick(); closeDlg(true); answer(G.order.indexOf(0)); finish('done'); saveScore(); }
-    if (m[1] === 'outs') wrong(G.maxWrong);
+    if (m[1] === 'outs') wrong(Math.min(G.maxWrong, TOTAL));
     if (m[1] === 'visitor') { G.visitorAt = -1; World.startVisitor(); }
     if (m[1] === 'nukem') { MUSIC.start(); MUSIC._test.playRare(); }
     const every = (ms, N, fn) => { let i = 0; const id = setInterval(() => { if (i++ >= N || G.mode !== 'play') return clearInterval(id); fn(); }, ms); };

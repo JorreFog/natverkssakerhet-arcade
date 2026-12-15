@@ -83,8 +83,10 @@ body.cine .hud,body.cine #rick-tag,body.cine #dlg,body.cine #dim,body.cine #tut,
 .qh #q-score{color:var(--yl)}
 #q-prog{display:flex;gap:3px;margin:9px 0 8px}
 #q-prog i{flex:1;height:9px;background:#16244d}
-#q-prog i.ok{background:var(--gr)} #q-prog i.no{background:var(--rd)} #q-prog i.cur{background:#fff;animation:bl .7s steps(2) infinite}
-#q-cat{font-family:'PS2P';font-size:11px;color:#0a1022;background:var(--mg);padding:5px 9px;align-self:flex-start;margin-bottom:8px}
+#q-prog i.ok{background:var(--gr)} #q-prog i.no{background:var(--rd)} #q-prog i.sh{background:var(--yl)} #q-prog i.cur{background:#fff;animation:bl .7s steps(2) infinite}
+#q-cat{font-family:'PS2P';font-size:11px;color:#0a1022;background:var(--mg);padding:5px 9px}
+#q-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+#b-show{flex:none;padding:7px 10px;box-shadow:3px 3px 0 #05112b} #b-show:disabled{opacity:.35;cursor:default;transform:none}
 #q-text{font-size:38px;line-height:1.02;color:#fff;text-shadow:0 0 9px rgba(120,200,255,.55);margin-bottom:11px}
 #q-text.long{font-size:31px} #q-text.xl{font-size:25px}
 #q-ans{display:flex;flex-direction:column;gap:8px}
@@ -93,6 +95,7 @@ body.cine .hud,body.cine #rick-tag,body.cine #dlg,body.cine #dim,body.cine #tut,
 .ans:nth-child(1) b{background:#ff4d5e}.ans:nth-child(2) b{background:#3fa7ff}.ans:nth-child(3) b{background:#ffd23f}.ans:nth-child(4) b{background:#3dff8b}
 .ans:not(:disabled):hover{border-color:var(--cy);background:#14265a;transform:translateX(6px)}
 .ans:disabled{cursor:default}
+.ans.show{border-color:var(--yl);background:#3a3210;color:#fff6cf}
 .ans.right{border-color:var(--gr);background:#0c3a26;color:#eafff2;animation:rt .5s 2}
 .ans.wrong{border-color:var(--rd);background:#431220;color:#ffdfe3;animation:wr .4s}
 .ans.gone{max-height:0;min-height:0;opacity:0;padding-top:0;padding-bottom:0;border-width:0;margin-top:-8px}
@@ -155,7 +158,8 @@ td.n{color:#fff} .empty{text-align:center;color:var(--dim);padding:40px 0}
 .dcard .dd{font-size:28px;color:#dbe8ff}
 .dcard .dk{font-family:'PS2P';font-size:11px;color:var(--dim)}
 .dcard.last{border-color:#fff}
-.dcard.easy .dn{color:var(--gr)} .dcard.medium .dn{color:var(--yl)} .dcard.hard .dn{color:#ff9f1c} .dcard.extreme .dn{color:var(--rd)}
+.dcard.easy .dn{color:var(--gr)} .dcard.medium .dn{color:var(--yl)} .dcard.hard .dn{color:#ff9f1c} .dcard.extreme .dn{color:var(--rd)} .dcard.traning .dn{color:var(--cy)}
+.dcard.traning{grid-column:1/-1}
 .coursetag{font-family:'PS2P';font-size:12px;color:var(--cy);text-align:center;margin:-4px 0 10px;letter-spacing:1px}
 body[data-course=krypto] .coursetag{color:#8fbfb4}
 #courses{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:14px 10px 6px}
@@ -174,7 +178,7 @@ body[data-course=krypto] #q-cat{background:#8fbfb4}
 body[data-course=krypto] .blink{color:#8fbfb4}
 .ccard.natverk::after{content:"#"} .ccard.krypto::after{content:"0x"}
 .hcourse{color:var(--cy)} body[data-course=krypto] .hcourse{color:#8fbfb4}
-.dcard.easy:hover{border-color:var(--gr)} .dcard.medium:hover{border-color:var(--yl)} .dcard.hard:hover{border-color:#ff9f1c} .dcard.extreme:hover{border-color:var(--rd)}
+.dcard.easy:hover{border-color:var(--gr)} .dcard.medium:hover{border-color:var(--yl)} .dcard.hard:hover{border-color:#ff9f1c} .dcard.extreme:hover{border-color:var(--rd)} .dcard.traning:hover{border-color:var(--cy)}
 
 /* ---------- HUD (scaled with --k) ---------- */
 .hud{position:fixed;top:calc(18px*var(--k));font-family:'PS2P';font-size:calc(12px*var(--k));color:#fff;text-shadow:2px 2px 0 #000;z-index:5}
@@ -280,7 +284,7 @@ body.calm #screen.off .inner{animation:calmoff .5s forwards}
   <div class="view scroll" id="v-quiz">
     <div class="qh"><span id="q-no">FRÅGA 01/50</span><span id="q-time">60:00</span><span id="q-score">POÄNG 0000</span></div>
     <div id="q-prog"></div>
-    <div id="q-cat"></div>
+    <div id="q-top"><div id="q-cat"></div><button class="btn sm yl" id="b-show" style="display:none">VISA RÄTT SVAR [V]</button></div>
     <div id="q-text"></div>
     <div id="q-ans"></div>
     <div id="q-hint"><span>RICKARD:</span><em id="q-hint-t" style="font-style:normal"></em></div>
@@ -306,7 +310,7 @@ body.calm #screen.off .inner{animation:calmoff .5s forwards}
     <div class="coursetag" id="diff-course"></div>
     <div id="diffs"></div>
     <div class="row"><button class="btn mg" id="b-menu">TILLBAKA</button><button class="btn" id="b-course2">BYT KURS</button></div>
-    <div class="note" style="text-align:center;margin-top:8px">Piltangenter + Enter eller 1–4 · Esc tillbaka</div>
+    <div class="note" style="text-align:center;margin-top:8px">Piltangenter + Enter eller 1–5 · Esc tillbaka</div>
   </div>
   <div class="view scroll" id="v-result"></div>
   <div class="view scroll" id="v-scores"></div>
@@ -315,7 +319,7 @@ body.calm #screen.off .inner{animation:calmoff .5s forwards}
 <div class="hud" id="hud-l"><div class="hudbox">
   <div>DÖRRVAKTENS HUMÖR</div>
   <div id="anger"></div>
-  <div>FEL <span id="h-wrong">0</span>/<span id="h-max">10</span> · <span id="mood">LUGN</span></div>
+  <div>FEL <span id="h-wrong">0</span><span id="h-max">/10</span> · <span id="mood">LUGN</span></div>
 </div></div>
 <div class="hud" id="hud-r"><div class="hudbox">
   <div><span id="h-course" class="hcourse">NÄTVERK</span> · MYNT · <span id="h-diff">HARD</span></div>

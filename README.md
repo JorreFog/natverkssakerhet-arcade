@@ -21,6 +21,9 @@ Du väljer kurs innan nivåvalet (**STARTA SPELET**) eller byter med **BYT KURS*
   | Medium | 10 | 20 fel |
   | Hard | 5 | 10 fel |
   | Extreme | 1 | 3 fel |
+  | Träning | inga | aldrig |
+
+- **Träning** är till för att öva: knappen **VISA RÄTT SVAR** (eller **V**) markerar rätt svar innan du svarar. Rickard hjälper inte till, dörrvakten kastar inte ut dig, det finns ingen tidsgräns och resultatet kan inte sparas i highscore. Visade svar ger inga poäng och räknas för sig, och frågorna kommer tillbaka i senare rundor.
 
 - Mariams dörrvakt blir argare för varje fel och kastar ut dig vid gränsen.
 - Rickard säljer ledtrådar för ett mynt. Klicka på honom eller tryck **H**.
@@ -32,7 +35,7 @@ Du väljer kurs innan nivåvalet (**STARTA SPELET**) eller byter med **BYT KURS*
 
 Mellan **03:00 och 04:00 svensk tid** (Europe/Stockholm, oavsett datorns tidszon) slocknar belysningen i hallen. Alla med ansikte får svarta ögon med en röd prick och öppna, svarta munnar, samlas runt dig och stirrar. Ingen hejar eller skrattar. I stället för spellistan går "Gathering Darkness" på repeat (medvetet lågupplöst, 32 kbit/s mono), maskinerna och pratet tystnar, och hallen fylls av påhittade sigill, texter som ändras när du tittar bort, röda ögon i mörkret, brus på de andra maskinerna, dimma och viskningar. Har du sparat ett namn i highscore på den här datorn dyker det upp i texterna (och ibland viskas det, om webbläsaren har talsyntes). Namnet lämnar aldrig datorn. Blir du utkastad under natten rusar dörrvakten fram, skärmen blir svart, och sedan kommer resultatet som vanligt. Poängen påverkas inte. 04:00 är allt som vanligt igen. Musik och ljudeffekter följer inställningarna.
 
-**Styrning:** mus, eller piltangenter + Enter. **1–2** väljer kurs, **1–4** nivå. **1–4** / **A–D** svarar, **H** Rickard, **M** ljudeffekter, **N** musik.
+**Styrning:** mus, eller piltangenter + Enter. **1–2** väljer kurs, **1–5** nivå. **1–4** / **A–D** svarar, **H** Rickard, **V** visar rätt svar (träning), **M** ljudeffekter, **N** musik.
 
 Highscore sparas både i din webbläsare och på en gemensam online-lista med alla spelares resultat, en lista per kurs (och filter per nivå). Frågestatistiken sparas bara i din webbläsare. Hur online-listan fungerar och sätts upp står i [`worker/README.md`](worker/README.md).
 
